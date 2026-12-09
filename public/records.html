@@ -1,0 +1,58 @@
+<<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Records - RSR Hostel</title>
+</head>
+<body>
+<div id="loader"><div><div class="brand"><span class="spark"></span>RSR Engineering College</div><p>Hostel Management System &middot; Kadanuthala</p></div><div class="bar"><div class="track"><div id="fill"></div></div><div class="row"><span>Loading</span><span id="count">000</span></div></div></div>
+
+<header><div class="shell">
+  <a class="logo" href="index.html"><span class="spark"></span>RSR Hostel</a>
+  <nav><a href="index.html">Add student</a><a href="records.html" class="on">Records</a><a href="attendance.html">Attendance</a></nav>
+  <div class="clock" id="clock"></div>
+</div></header>
+
+<section class="hero"><div class="shell">
+  <div class="rv"><span class="eyebrow"><i></i>Kadanuthala, SPSR Nellore, Andhra Pradesh &middot; Records</span></div>
+  <h1 class="rv">RSR Engineering College</h1>
+  <p class="college rv">Ramireddy Subbarami Reddy Engineering College &middot; Hostel Management System</p>
+  <blockquote class="quote rv" id="quote"></blockquote>
+</div><div class="mark">RSR</div></section>
+
+<main><div class="shell">
+<div class="stats"><div><small>Students</small><b id="s1">0</b></div><div><small>Rooms used</small><b id="s2">0</b></div><div><small>Fees (&#8377;)</small><b id="s3">0</b></div></div>
+<div class="card"><h2>Hostel records <span class="live"><i></i>Live</span></h2>
+<div class="search"><input type="search" id="q" placeholder="Search name, ID, room or type"></div>
+<p id="count2" style="color:#8d8d8d;font-size:.85rem"></p>
+<div class="tablewrap"><table><thead><tr><th>ID</th><th>Name</th><th>Room</th><th>Type</th><th>Gender</th><th>Facilities</th><th>Joining</th><th>Leaving</th><th>Fee</th><th>Address</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</div></main>
+
+<footer><b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System</footer>
+
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+async function load(){
+  const d=await (await fetch('/api/hostel?q='+encodeURIComponent($('q').value))).json();
+  $('count2').textContent=d.length+' record(s)';
+  $('s1').textContent=d.length;$('s2').textContent=new Set(d.map(r=>r.room_number)).size;
+  $('s3').textContent=d.reduce((a,r)=>a+r.hostel_fee,0).toLocaleString('en-IN');
+  $('rows').innerHTML=d.map(r=>`<tr><td>${esc(r.hostel_id)}</td><td><b>${esc(r.student_name)}</b></td>
+  <td>${r.room_number}</td><td>${esc(r.room_type)}</td><td>${esc(r.gender)}</td>
+  <td>${(r.facilities||'').split(',').filter(Boolean).map(f=>'<span class="tag">'+esc(f)+'</span>').join('')}</td>
+  <td>${esc(r.joining_date)}</td><td>${esc(r.leaving_date)}</td><td>&#8377;${r.hostel_fee.toLocaleString('en-IN')}</td><td>${esc(r.address)}</td>
+  <td style="white-space:nowrap"><button class="pill" onclick="location.href='index.html?id=${encodeURIComponent(r.hostel_id)}'">Edit</button><button class="pill del" onclick="del('${encodeURIComponent(r.hostel_id)}')">Delete</button></td></tr>`).join('');
+}
+async function del(id){if(confirm('Delete this record?')){await fetch('/api/hostel/'+id,{method:'DELETE'});}}
+$('q').oninput=load;load();
+live(m=>{if(m.type==='hostel')load()});
+</script>
+</body>
+</html>

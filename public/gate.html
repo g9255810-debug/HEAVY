@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Security gate - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Security gate"></div>
+<main><div class="shell">
+  <div class="stats"><div><small>Inside</small><b id="ci">0</b></div><div><small>Outside</small><b id="co">0</b></div></div>
+  <div class="card">
+    <h2>Gate register <span class="live"><i></i>Live</span></h2>
+    <p class="hint">Find the student, choose the reason, then tap Out or In.</p>
+    <div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div>
+    <label>Reason for going out</label>
+    <select id="reason"><option>College outing</option><option>Home visit</option><option>Medical</option><option>Shopping / personal</option><option>Other</option></select>
+    <div id="list"></div>
+  </div>
+  <div class="card gap"><h2>Recent gate entries</h2><div id="log"></div></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const tm=s=>new Date(s).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+let data=[];
+async function load(){
+  data=await (await fetch('/api/gate/students')).json();render();
+  const g=await (await fetch('/api/gate/log')).json();
+  $('log').innerHTML=g.length?g.map(x=>`<div class="arow"><div><b>${esc(x.student_name)}</b><small>${esc(x.hostel_id)} &middot; Room ${x.room_number}${x.reason?' &middot; '+esc(x.reason):''}</small></div>
+  <div><span class="chip ${x.direction==='Out'?'red':'green'}">${x.direction}</span><small>${tm(x.at)}</small></div></div>`).join(''):'<p class="empty">No entries yet.</p>';
+}
+function render(){
+  const q=$('q').value.toLowerCase();
+  const out=data.filter(s=>s.last_dir==='Out').length;
+  $('co').textContent=out;$('ci').textContent=data.length-out;
+  const rows=data.filter(s=>!q||(s.student_name+' '+s.hostel_id+' '+s.room_number).toLowerCase().includes(q));
+  $('list').innerHTML=rows.length?rows.map(s=>`<div class="arow"><div><b>${esc(s.student_name)}</b>
+  <small>${esc(s.hostel_id)} &middot; Room ${s.room_number} &middot; ${s.last_dir==='Out'?'Outside since '+tm(s.last_at):'Inside'}</small></div>
+  <div class="abtns"><button class="st Absent${s.last_dir==='Out'?'':' on'}" data-id="${esc(s.hostel_id)}" data-d="Out">Out</button>
+  <button class="st Present${s.last_dir==='Out'?' on':''}" data-id="${esc(s.hostel_id)}" data-d="In">In</button></div></div>`).join(''):'<p class="empty">No students found.</p>';
+}
+$('list').onclick=async e=>{
+  const b=e.target.closest('button[data-d]');if(!b)return;
+  await fetch('/api/gate',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({hostel_id:b.dataset.id,direction:b.dataset.d,reason:b.dataset.d==='Out'?$('reason').value:''})});
+  load();
+};
+$('q').oninput=render;load();
+live(m=>{if(m.type==='gate'||m.type==='hostel')load()});
+</script>
+</body>
+</html>

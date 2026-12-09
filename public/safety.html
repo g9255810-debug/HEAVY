@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Safety - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Safety monitor"></div>
+<main><div class="shell">
+  <div class="stats">
+    <div><small>Unaccounted</small><b id="c1" style="color:#ff8a80">0</b></div>
+    <div><small>Outside (gate)</small><b id="c2">0</b></div>
+    <div><small>On leave</small><b id="c3">0</b></div>
+    <div><small>Accounted in hostel</small><b id="c4">0</b></div>
+  </div>
+
+  <div class="card alertcard">
+    <div class="att-top"><h2>Unaccounted students <span class="live"><i></i>Live</span></h2>
+      <div class="att-ctl"><input type="date" id="d"><button class="btn ghost" id="force" type="button">Demo: check now</button></div></div>
+    <p class="hint" id="note"></p>
+    <div id="un"></div>
+  </div>
+
+  <div class="card gap"><h2>Outside through the gate</h2><div id="out"></div></div>
+
+  <div class="card gap"><h2>Approve leave</h2>
+    <div class="row"><div><label>Student</label><select id="ls"></select></div>
+    <div><label>From</label><input type="date" id="lf"></div><div><label>To</label><input type="date" id="lt"></div></div>
+    <label>Reason</label><input type="text" id="lr" placeholder="Home visit, function, medical...">
+    <button class="btn" id="lbtn" type="button">Approve leave</button><div id="lmsg"></div>
+    <div id="leaves" class="gap"></div></div>
+
+  <div class="card gap"><h2>Alerts sent to parents</h2><div id="al"></div></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
+const post=(u,b)=>fetch(u,{method:'POST',headers:H,body:JSON.stringify(b)}).then(r=>r.json());
+const tm=s=>new Date(s).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+const day=()=>new Date().toLocaleDateString('en-CA');
+let force=false;
+$('d').value=day();$('lf').value=day();$('lt').value=day();
+
+async function load(){
+  const d=await (await fetch('/api/unaccounted?date='+$('d').value+(force?'&force=1':''))).json();
+  const c=d.counts;
+  $('c1').textContent=c.unaccounted;$('c2').textContent=c.outside;$('c3').textContent=c.on_leave;$('c4').textContent=c.present+c.returned;
+  $('note').textContent=d.waiting?'Roll-call cutoff is '+d.rollcall+'. Checking starts after that time. Press "Demo: check now" to test earlier.'
+    :'A student appears here when they are not Present, have no gate-out entry and no approved leave.';
+  $('un').innerHTML=d.unaccounted.length?d.unaccounted.map(s=>`<div class="arow"><div><b>${esc(s.student_name)}</b>
+    <small>${esc(s.hostel_id)} &middot; Room ${s.room_number} &middot; open for ${s.minutes_open} min</small>
+    ${s.has_phone?'':'<span class="chip red">No parent number saved</span>'}
+    ${s.sms_at?'<span class="chip amber">SMS '+tm(s.sms_at)+'</span>':''}${s.call_at?'<span class="chip amber">Call '+tm(s.call_at)+'</span>':''}</div>
+    <div class="abtns" style="flex-wrap:wrap" data-id="${esc(s.hostel_id)}">
+    <button class="st Present" data-a="found">Found in hostel</button><button class="st Leave" data-a="leave">Approve leave</button>
+    <button class="st" data-a="SMS">SMS parent</button><button class="st Absent on" data-a="CALL">Call parent</button></div></div>`).join('')
+    :'<p class="empty">'+(d.waiting?'Waiting for roll-call time.':'Everyone is accounted for.')+'</p>';
+  $('out').innerHTML=d.outside.length?d.outside.map(s=>{
+    const old=s.out_date&&s.out_date<day();
+    return `<div class="arow"><div><b>${esc(s.student_name)}</b><small>${esc(s.hostel_id)} &middot; Room ${s.room_number} &middot; out since ${tm(s.out_at)}</small></div>
+    <span class="chip ${old?'red':'amber'}">${old?'Not returned from an earlier day':'Outside'}</span></div>`}).join('')
+    :'<p class="empty">Nobody is outside right now.</p>';
+}
+$('un').onclick=async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const id=b.parentElement.dataset.id,a=b.dataset.a,date=$('d').value;
+  if(a==='found')await post('/api/unaccounted/resolve',{hostel_id:id,date,note:'Found in hostel'});
+  else if(a==='leave'){await post('/api/leave',{hostel_id:id,from_date:date,to_date:date,reason:'Approved by warden'});await post('/api/unaccounted/resolve',{hostel_id:id,date,note:'Leave approved'})}
+  else {b.disabled=true;await post('/api/alert',{hostel_id:id,type:a})}
+  load();alerts();
+};
+$('force').onclick=()=>{force=!force;$('force').textContent=force?'Demo mode ON':'Demo: check now';load()};
+$('d').onchange=load;
+
+async function students(){
+  const s=await (await fetch('/api/contacts')).json();
+  $('ls').innerHTML=s.map(x=>`<option value="${esc(x.hostel_id)}">${esc(x.student_name)} (${esc(x.hostel_id)}, Room ${x.room_number})</option>`).join('');
+}
+async function leaves(){
+  const l=await (await fetch('/api/leaves')).json();
+  $('leaves').innerHTML=l.length?l.map(x=>`<div class="arow"><div><b>${esc(x.student_name)}</b><small>${x.from_date} to ${x.to_date}${x.reason?' &middot; '+esc(x.reason):''}</small></div>
+  <button class="pill del" data-l="${x.id}">Cancel</button></div>`).join(''):'';
+}
+$('leaves').onclick=async e=>{const b=e.target.closest('[data-l]');if(b){await fetch('/api/leave/'+b.dataset.l,{method:'DELETE'})}};
+$('lbtn').onclick=async()=>{
+  const r=await post('/api/leave',{hostel_id:$('ls').value,from_date:$('lf').value,to_date:$('lt').value,reason:$('lr').value});
+  $('lmsg').className=r.ok?'ok':'bad';$('lmsg').textContent=r.ok?'Leave approved \u2714':r.error;
+};
+async function alerts(){
+  const a=await (await fetch('/api/alerts')).json();
+  $('al').innerHTML=a.length?a.map(x=>`<div class="arow"><div><b>${esc(x.student_name)}</b><small>${esc(x.message)}</small></div>
+  <div><span class="chip ${x.status==='sent'?'green':'amber'}">${x.type}: ${esc(x.status)}</span><small>${tm(x.created_at)}</small></div></div>`).join(''):'<p class="empty">No alerts yet.</p>';
+}
+students();leaves();alerts();load();
+live(m=>{
+  if(['attendance','gate','leave','flag','hostel'].includes(m.type))load();
+  if(m.type==='leave')leaves();if(m.type==='alert')alerts();if(m.type==='hostel')students();
+});
+setInterval(load,60000);
+</script>
+</body>
+</html>

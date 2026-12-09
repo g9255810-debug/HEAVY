@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Enroll - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Parent contact and face enrollment"></div>
+<main><div class="shell">
+  <div class="card" id="camcard" style="display:none;margin-bottom:1.25rem">
+    <h2 id="camtitle">Face enrollment</h2>
+    <p class="hint" id="camstatus"></p>
+    <video id="video" class="vid" playsinline muted></video>
+  </div>
+  <div class="card">
+    <h2>Parent contact and face</h2>
+    <p class="hint">Parent numbers are used only for safety alerts. Only a numeric face signature is stored, never a photo. Get the student's consent first.</p>
+    <div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div>
+    <div id="list"></div>
+  </div>
+</div></main>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<script src="face.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
+let data=[],busy=false;
+async function load(){data=await (await fetch('/api/contacts')).json();render()}
+function render(){
+  const q=$('q').value.toLowerCase();
+  const rows=data.filter(s=>!q||(s.student_name+' '+s.hostel_id+' '+s.room_number).toLowerCase().includes(q));
+  $('list').innerHTML=rows.length?rows.map(s=>`<div class="arow" data-id="${esc(s.hostel_id)}"><div><b>${esc(s.student_name)}</b><small>${esc(s.hostel_id)} &middot; Room ${s.room_number}</small>
+  <span class="chip ${s.has_face?'green':'amber'}">${s.has_face?'Face enrolled':'No face yet'}</span></div>
+  <div class="abtns" style="flex-wrap:wrap"><input class="mini" data-f="name" placeholder="Parent name" value="${esc(s.parent_name)}">
+  <input class="mini" data-f="phone" placeholder="Parent phone" value="${esc(s.parent_phone)}">
+  <button class="st Present on" data-a="save">Save</button><button class="st" data-a="face">${s.has_face?'Re-enroll face':'Enroll face'}</button>
+  ${s.has_face?'<button class="st Absent" data-a="remove">Remove face</button>':''}</div></div>`).join(''):'<p class="empty">No students found.</p>';
+}
+$('list').onclick=async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  const row=b.closest('.arow'),id=row.dataset.id,a=b.dataset.a;
+  if(a==='save'){
+    const r=await fetch('/api/contact',{method:'POST',headers:H,body:JSON.stringify({hostel_id:id,
+      parent_name:row.querySelector('[data-f=name]').value,parent_phone:row.querySelector('[data-f=phone]').value})});
+    const d=await r.json();b.textContent=r.ok?'Saved \u2714':d.error;setTimeout(load,1200);
+  }
+  if(a==='remove'){await fetch('/api/face/'+encodeURIComponent(id),{method:'DELETE'});load()}
+  if(a==='face')enroll(id);
+};
+async function enroll(id){
+  if(busy)return;busy=true;
+  const st=t=>$('camstatus').textContent=t,v=$('video');
+  $('camcard').style.display='block';$('camtitle').textContent='Enrolling '+(data.find(s=>s.hostel_id===id)||{}).student_name;
+  window.scrollTo({top:0,behavior:'smooth'});
+  try{
+    st('Loading face models...');await loadFaceModels();
+    st('Starting camera...');await startCamera(v);
+    st('Look straight at the camera and stay still...');
+    const ds=[];
+    for(let i=0;i<50&&ds.length<3;i++){
+      const r=await readFaceFull(v);
+      if(r){ds.push(Array.from(r.descriptor));st('Captured '+ds.length+' of 3');await sleep(400)}else await sleep(250);
+    }
+    stopCamera(v);
+    if(ds.length<3){st('No clear face found. Try again with better light.');busy=false;return}
+    const avg=ds[0].map((_,i)=>(ds[0][i]+ds[1][i]+ds[2][i])/3);
+    const r=await fetch('/api/face',{method:'POST',headers:H,body:JSON.stringify({hostel_id:id,descriptor:avg})});
+    st(r.ok?'Face enrolled \u2714':'Could not save the face');
+    await load();
+    setTimeout(()=>{$('camcard').style.display='none'},1500);
+  }catch(err){
+    stopCamera(v);st('Camera or model problem: '+err.message+'. Use http://localhost:3000 or HTTPS and allow the camera.');
+  }
+  busy=false;
+}
+$('q').oninput=render;load();
+</script>
+</body>
+</html>

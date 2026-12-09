@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Add student - RSR Hostel</title>
+</head>
+<body>
+<div id="loader"><div><div class="brand"><span class="spark"></span>RSR Engineering College</div><p>Hostel Management System &middot; Kadanuthala</p></div><div class="bar"><div class="track"><div id="fill"></div></div><div class="row"><span>Loading</span><span id="count">000</span></div></div></div>
+
+<header><div class="shell">
+  <a class="logo" href="index.html"><span class="spark"></span>RSR Hostel</a>
+  <nav><a href="index.html" class="on">Add student</a><a href="records.html">Records</a><a href="attendance.html">Attendance</a></nav>
+  <div class="clock" id="clock"></div>
+</div></header>
+
+<section class="hero"><div class="shell">
+  <div class="rv"><span class="eyebrow"><i></i>Kadanuthala, SPSR Nellore, Andhra Pradesh &middot; Add student</span></div>
+  <h1 class="rv">RSR Engineering College</h1>
+  <p class="college rv">Ramireddy Subbarami Reddy Engineering College &middot; Hostel Management System</p>
+  <blockquote class="quote rv" id="quote"></blockquote>
+</div><div class="mark">RSR</div></section>
+
+<main><div class="shell">
+<div class="card"><h2 id="title">Hostel registration</h2><form id="f">
+<div class="row"><div><label>Hostel ID *</label><input type="text" id="hostel_id" placeholder="H101"></div>
+<div><label>Student Name *</label><input type="text" id="student_name"></div></div>
+<div class="row"><div><label>Room Number *</label><input type="number" id="room_number" min="1"></div>
+<div><label>Room Type *</label><select id="room_type"><option value="">-- Select --</option><option>Single</option><option>Double</option><option>Triple</option><option>Four-sharing</option></select></div></div>
+<label>Gender *</label><div class="opts"><label><input type="radio" name="gender" value="Male"> Male</label><label><input type="radio" name="gender" value="Female"> Female</label></div>
+<label>Hostel Facilities (the fee updates as you tick)</label>
+<div class="opts" id="fac"><label><input type="checkbox" value="Wi-Fi"> Wi-Fi</label><label><input type="checkbox" value="Laundry"> Laundry</label><label><input type="checkbox" value="Mess"> Mess</label><label><input type="checkbox" value="Gym"> Gym</label><label><input type="checkbox" value="Hot water"> Hot water</label></div>
+<div class="row"><div><label>Joining Date *</label><input type="date" id="joining_date"></div><div><label>Leaving Date</label><input type="date" id="leaving_date"></div><div><label>Hostel Fee (&#8377;) &middot; auto-calculated</label><input type="number" id="hostel_fee" readonly placeholder="Auto"></div></div>
+<div id="bill"></div>
+<label>Address</label><textarea id="address" rows="3"></textarea>
+<button type="submit" id="btn" class="btn">Save record</button> <button type="button" id="reset" class="btn ghost">Clear</button>
+<div id="msg"></div></form></div>
+</div></main>
+
+<footer><b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System</footer>
+
+<script src="common.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const editId=new URLSearchParams(location.search).get('id');
+const fields=['hostel_id','student_name','room_number','room_type','joining_date','leaving_date','address'];
+let ft;
+function preview(){clearTimeout(ft);ft=setTimeout(async()=>{
+  const rt=$('room_type').value,jd=$('joining_date').value;
+  if(!rt||!jd){$('hostel_fee').value='';$('bill').innerHTML='<p class="hint">Choose a room type and joining date to see the fee.</p>';return}
+  const fac=[...document.querySelectorAll('#fac input:checked')].map(c=>c.value).join(',');
+  const r=await fetch('/api/fee?room_type='+encodeURIComponent(rt)+'&facilities='+encodeURIComponent(fac)+'&joining_date='+jd+'&leaving_date='+$('leaving_date').value);
+  const d=await r.json();
+  $('hostel_fee').value=d.total;
+  $('bill').innerHTML='<div class="bill"><div class="bill-h">Fee breakdown &middot; '+d.months+' month'+(d.months>1?'s':'')+(d.open?' (no leaving date set, billed for 1 month)':'')+'</div>'
+   +d.lines.map(l=>'<div class="bill-r"><span>'+l.label+'<small>&#8377;'+l.rate+'/month</small></span><b>&#8377;'+l.amount.toLocaleString('en-IN')+'</b></div>').join('')
+   +'<div class="bill-r total"><span>Total</span><b>&#8377;'+d.total.toLocaleString('en-IN')+'</b></div></div>';
+},150)}
+['room_type','joining_date','leaving_date'].forEach(id=>$(id).addEventListener('change',preview));
+$('fac').addEventListener('change',preview);
+preview();
+if(editId){
+  $('title').textContent='Edit record';$('btn').textContent='Update';$('hostel_id').readOnly=true;
+  fetch('/api/hostel/'+encodeURIComponent(editId)).then(r=>r.json()).then(d=>{
+    fields.forEach(k=>$(k).value=d[k]||'');
+    document.querySelectorAll('[name=gender]').forEach(r=>r.checked=r.value===d.gender);
+    const fs=(d.facilities||'').split(',');
+    document.querySelectorAll('#fac input').forEach(c=>c.checked=fs.includes(c.value));
+    preview();
+  });
+}
+$('reset').onclick=()=>{$('f').reset();preview()};
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const g=document.querySelector('[name=gender]:checked');
+  const body={gender:g?g.value:'',facilities:[...document.querySelectorAll('#fac input:checked')].map(c=>c.value)};
+  fields.forEach(k=>body[k]=$(k).value);
+  const r=await fetch('/api/hostel'+(editId?'/'+encodeURIComponent(editId):''),{method:editId?'PUT':'POST',
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  $('msg').className=r.ok?'ok':'bad';
+  $('msg').textContent=r.ok?'Saved successfully \u2714':d.error;
+  if(r.ok&&!editId){$('f').reset();preview()}
+  if(r.ok&&editId)setTimeout(()=>location.href='records.html',800);
+};
+</script>
+</body>
+</html>
