@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>My room - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="My hostel room"></div>
+<main><div class="shell">
+<div class="stats"><div><small>Room</small><b id="s1">-</b></div><div><small>Monthly fee (&#8377;)</small><b id="s2">-</b></div><div><small>Today</small><b id="s3" style="font-size:1.5rem">-</b></div></div>
+<div class="card"><h2 id="nm">Loading...</h2><p class="hint" id="idl"></p><div class="info" id="info"></div><div id="msg"></div></div>
+<div class="card gap"><h2>My fee bill</h2><div id="bill"></div></div>
+<div class="card gap"><h2>My attendance (last 30 days)</h2><div id="cnt"></div><div id="att"></div></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const inr=n=>'\u20B9'+Number(n).toLocaleString('en-IN');
+(async()=>{
+  const r=await fetch('/api/me');const d=await r.json();
+  if(!r.ok){$('nm').textContent='No record found';$('msg').className='bad';$('msg').textContent=d.error;return}
+  const s=d.student;
+  $('nm').textContent=s.student_name;$('idl').textContent='Hostel ID: '+s.hostel_id;
+  $('s1').textContent=s.room_number;$('s2').textContent=d.fee.total.toLocaleString('en-IN');
+  $('s3').textContent=(d.today_status||'Not marked')+(d.gate&&d.gate.direction==='Out'?' (outside)':'');
+  const items=[['Room type',s.room_type],['Gender',s.gender],['Facilities',s.facilities||'None'],['Joining date',s.joining_date],['Leaving date',s.leaving_date||'Not set'],['Address',s.address||'-']];
+  $('info').innerHTML=items.map(([k,v])=>'<div><small>'+k+'</small><b>'+esc(v)+'</b></div>').join('');
+  $('bill').innerHTML='<div class="bill"><div class="bill-h">'+d.fee.months+' month'+(d.fee.months>1?'s':'')+(d.fee.open?' (no leaving date set)':'')+'</div>'
+    +d.fee.lines.map(l=>'<div class="bill-r"><span>'+esc(l.label)+'<small>'+inr(l.rate)+'/month</small></span><b>'+inr(l.amount)+'</b></div>').join('')
+    +'<div class="bill-r total"><span>Total</span><b>'+inr(d.fee.total)+'</b></div></div>';
+  $('cnt').innerHTML='<span class="chip green">Present '+d.counts.Present+'</span><span class="chip red">Absent '+d.counts.Absent+'</span><span class="chip amber">Leave '+d.counts.Leave+'</span>';
+  $('att').innerHTML=d.attendance.length?d.attendance.slice(0,10).map(a=>'<div class="arow"><b>'+esc(a.date)+'</b><span class="chip '+(a.status==='Present'?'green':a.status==='Absent'?'red':'amber')+'">'+esc(a.status)+'</span></div>').join(''):'<p class="empty">No attendance recorded yet.</p>';
+})();
+</script>
+</body>
+</html>

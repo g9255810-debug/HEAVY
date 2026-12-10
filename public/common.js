@@ -81,3 +81,55 @@ function live(cb) {
   });
   nv.querySelectorAll('a').forEach(a => { if (location.pathname.endsWith('/' + a.getAttribute('href'))) a.classList.add('on'); });
 })();
+// ---- v5: login, roles and protected pages ----
+(function () {
+  const TOKEN = localStorage.getItem('token');
+  const ROLE = localStorage.getItem('role');
+  const page = location.pathname.split('/').pop() || 'index.html';
+  const HOME = { warden: 'records.html', security: 'gate.html', ao: 'reports.html', student: 'me.html' };
+  const ALL = ['warden', 'security', 'ao', 'student'];
+  const PAGES = {
+    'index.html': ['warden'], 'records.html': ['warden'], 'attendance.html': ['warden'],
+    'gate.html': ['security', 'warden'], 'safety.html': ['warden'], 'enroll.html': ['warden'],
+    'facecheck.html': ['warden'], 'users.html': ['warden'], 'reports.html': ['ao', 'warden'],
+    'me.html': ['student'], 'account.html': ALL
+  };
+  const NAV = {
+    warden: [['index.html', 'Add student'], ['records.html', 'Records'], ['attendance.html', 'Attendance'], ['gate.html', 'Gate'],
+      ['safety.html', 'Safety'], ['enroll.html', 'Enroll'], ['facecheck.html', 'Face check'], ['reports.html', 'Reports'],
+      ['users.html', 'Users'], ['account.html', 'Account']],
+    security: [['gate.html', 'Gate'], ['account.html', 'Account']],
+    ao: [['reports.html', 'Reports'], ['account.html', 'Account']],
+    student: [['me.html', 'My room'], ['account.html', 'Account']]
+  };
+  const signOut = () => { localStorage.clear(); location.replace('login.html'); };
+
+  // Every /api request automatically carries the login token
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (url, opts = {}) => {
+    if (typeof url === 'string' && url.startsWith('/api') && !url.startsWith('/api/login'))
+      opts.headers = { ...(opts.headers || {}), Authorization: 'Bearer ' + (localStorage.getItem('token') || '') };
+    return realFetch(url, opts).then(r => { if (r.status === 401 && !url.startsWith('/api/login')) signOut(); return r; });
+  };
+  const RealES = window.EventSource;
+  window.EventSource = function (url, cfg) {
+    return new RealES(url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(localStorage.getItem('token') || ''), cfg);
+  };
+
+  if (page !== 'login.html') {
+    if (!TOKEN || !ROLE) { document.body.style.display = 'none'; location.replace('login.html'); return; }
+    if (PAGES[page] && !PAGES[page].includes(ROLE)) { document.body.style.display = 'none'; location.replace(HOME[ROLE] || 'login.html'); return; }
+  }
+  const nv = document.querySelector('nav');
+  if (nv) {
+    nv.innerHTML = '';
+    if (page !== 'login.html') {
+      (NAV[ROLE] || []).forEach(([h, label]) => {
+        const a = document.createElement('a'); a.href = h; a.textContent = label;
+        if (page === h) a.className = 'on'; nv.appendChild(a);
+      });
+      const o = document.createElement('a'); o.href = '#'; o.textContent = 'Log out';
+      o.onclick = e => { e.preventDefault(); signOut(); }; nv.appendChild(o);
+    }
+  }
+})();

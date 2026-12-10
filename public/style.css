@@ -117,3 +117,10 @@ nav{flex-wrap:wrap;justify-content:flex-end}
 .mini{width:auto;min-width:9rem;padding:.55rem .8rem;font-size:.85rem}
 .gap{margin-top:1.25rem}
 .big{font-size:1rem;padding:.7rem 1.4rem}
+/* v5 additions */
+input[type=password]{width:100%;padding:.8rem 1rem;border:1px solid transparent;border-radius:.875rem;background:var(--surface);font:inherit;font-size:.95rem;color:#111}
+input[type=password]:focus{outline:none;border-color:var(--accent);background:#fff}
+.narrow{max-width:30rem;margin-inline:auto}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1.25rem;margin-top:1.25rem}
+.info small{display:block;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:.2rem}
+.info b{font-weight:500;font-size:1.05rem}

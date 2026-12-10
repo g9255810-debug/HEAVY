@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Sign in - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Sign in"></div>
+<main><div class="shell">
+<div class="card narrow"><h2>Sign in</h2><p class="hint">Students sign in with their Hostel ID. Staff use the username the warden gave them.</p>
+<form id="f"><label>Username</label><input type="text" id="u" autocomplete="username">
+<label>Password</label><input type="password" id="p" autocomplete="current-password">
+<button class="btn" type="submit">Sign in</button><div id="msg"></div></form></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const HOME={warden:'records.html',security:'gate.html',ao:'reports.html',student:'me.html'};
+if(localStorage.getItem('token')&&HOME[localStorage.getItem('role')])location.replace(HOME[localStorage.getItem('role')]);
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value,password:$('p').value})});
+  const d=await r.json();
+  if(!r.ok){$('msg').className='bad';$('msg').textContent=d.error;return}
+  localStorage.setItem('token',d.token);localStorage.setItem('role',d.role);localStorage.setItem('username',d.username);
+  location.href=d.must_change?'account.html':HOME[d.role];
+};
+</script>
+</body>
+</html>

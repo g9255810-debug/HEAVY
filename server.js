@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS attendance (
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+require('./auth')(app, db);
 
 // ---------- Live updates (Server-Sent Events) ----------
 const clients = new Set();
@@ -136,4 +137,9 @@ app.post('/api/attendance/all', (req, res) => {
   res.json({ ok: true, marked: rows.length });
 });
 require('./extra')(app,db,broadcast);
-app.listen(3000, () => console.log('RSR Hostel running at http://localhost:3000'));
+const PORT = process.env.PORT || 3000;
+
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`RSR Hostel running on port ${PORT}`);
+});
+

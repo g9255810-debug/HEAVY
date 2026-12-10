@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Account - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="My account"></div>
+<main><div class="shell">
+<div class="card narrow"><h2>Change password</h2><p class="hint" id="who"></p>
+<form id="f"><label>Current password</label><input type="password" id="o" autocomplete="current-password">
+<label>New password (at least 8 characters)</label><input type="password" id="n" autocomplete="new-password">
+<label>Repeat new password</label><input type="password" id="n2" autocomplete="new-password">
+<button class="btn" type="submit">Change password</button><div id="msg"></div></form></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const HOME={warden:'records.html',security:'gate.html',ao:'reports.html',student:'me.html'};
+$('who').textContent='Signed in as '+localStorage.getItem('username')+' ('+localStorage.getItem('role')+')';
+$('f').onsubmit=async e=>{
+  e.preventDefault();
+  if($('n').value!==$('n2').value){$('msg').className='bad';$('msg').textContent='The new passwords do not match';return}
+  const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old_password:$('o').value,new_password:$('n').value})});
+  const d=await r.json();
+  $('msg').className=r.ok?'ok':'bad';$('msg').textContent=r.ok?'Password changed \u2714':d.error;
+  if(r.ok)setTimeout(()=>location.href=HOME[localStorage.getItem('role')],1000);
+};
+</script>
+</body>
+</html>

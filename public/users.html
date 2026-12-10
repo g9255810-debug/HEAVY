@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Users - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Accounts and roles"></div>
+<main><div class="shell">
+<div class="card"><h2>Create a staff account</h2>
+<div class="row"><div><label>Username</label><input type="text" id="nu" placeholder="e.g. gate1"></div>
+<div><label>Role</label><select id="nr"><option value="security">Security</option><option value="ao">AO</option><option value="warden">Warden</option></select></div>
+<div><label>Temporary password</label><input type="password" id="np" autocomplete="new-password"></div></div>
+<button class="btn" id="add" type="button">Create account</button><div id="msg"></div></div>
+<div class="card gap"><div class="att-top"><h2>Student logins</h2><button class="btn ghost" id="bulk" type="button" style="margin-top:0">Create logins for all students</button></div>
+<p class="hint">Each student gets their Hostel ID as username and a random password, shown only once below. Print or copy it now.</p><div id="temp"></div></div>
+<div class="card gap"><h2>All accounts</h2><div id="list"></div></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
+async function load(){
+  const u=await (await fetch('/api/users')).json();
+  $('list').innerHTML=u.map(x=>'<div class="arow"><div><b>'+esc(x.username)+'</b><small>'+esc(x.role)+(x.hostel_id?' &middot; student '+esc(x.hostel_id):'')+(x.must_change?' &middot; must change password':'')+'</small></div>'
+   +'<div class="abtns"><button class="st" data-a="reset" data-id="'+x.id+'">Reset password</button><button class="st Absent" data-a="del" data-id="'+x.id+'">Delete</button></div></div>').join('');
+}
+$('add').onclick=async()=>{
+  const r=await fetch('/api/users',{method:'POST',headers:H,body:JSON.stringify({username:$('nu').value,role:$('nr').value,password:$('np').value})});
+  const d=await r.json();$('msg').className=r.ok?'ok':'bad';$('msg').textContent=r.ok?'Account created \u2714':d.error;
+  if(r.ok){$('nu').value='';$('np').value='';load()}
+};
+$('bulk').onclick=async()=>{
+  const d=await (await fetch('/api/users/students',{method:'POST',headers:H,body:'{}'})).json();
+  $('temp').innerHTML=d.created.length?'<div class="tablewrap"><table><thead><tr><th>Name</th><th>Username</th><th>Password</th></tr></thead><tbody>'
+   +d.created.map(c=>'<tr><td>'+esc(c.name)+'</td><td>'+esc(c.username)+'</td><td><b>'+esc(c.password)+'</b></td></tr>').join('')+'</tbody></table></div>':'<p class="empty">Every student already has a login.</p>';
+  load();
+};
+$('list').onclick=async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  if(b.dataset.a==='del'){if(!confirm('Delete this account?'))return;
+    const r=await fetch('/api/users/'+b.dataset.id,{method:'DELETE'});if(!r.ok)alert((await r.json()).error);load()}
+  else{const p=prompt('New temporary password (at least 8 characters):');if(!p)return;
+    const r=await fetch('/api/users/'+b.dataset.id+'/reset',{method:'POST',headers:H,body:JSON.stringify({password:p})});
+    alert(r.ok?'Password reset. The user must change it at next login.':(await r.json()).error)}
+};
+load();
+</script>
+</body>
+</html>

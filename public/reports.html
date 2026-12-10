@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Reports - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Reports"></div>
+<main><div class="shell">
+<div class="stats"><div><small>Students</small><b id="s1">0</b></div><div><small>Rooms used</small><b id="s2">0</b></div><div><small>Total fees (&#8377;)</small><b id="s3">0</b></div></div>
+<div class="card"><h2>Fees by room type</h2><div id="bt"></div></div>
+<div class="card gap"><h2>Today's attendance</h2><div id="td"></div></div>
+<div class="card gap"><h2>Fee list</h2><div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div><div class="tablewrap"><table><thead><tr><th>ID</th><th>Name</th><th>Room</th><th>Type</th><th>Fee</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const inr=n=>'\u20B9'+Number(n).toLocaleString('en-IN');
+let list=[];
+function draw(){
+  const q=$('q').value.toLowerCase();
+  $('rows').innerHTML=list.filter(s=>!q||(s.student_name+' '+s.hostel_id+' '+s.room_number).toLowerCase().includes(q))
+   .map(s=>'<tr><td>'+esc(s.hostel_id)+'</td><td><b>'+esc(s.student_name)+'</b></td><td>'+s.room_number+'</td><td>'+esc(s.room_type)+'</td><td>'+inr(s.hostel_fee)+'</td></tr>').join('');
+}
+(async()=>{
+  const d=await (await fetch('/api/reports/summary')).json();
+  $('s1').textContent=d.total_students;$('s2').textContent=d.rooms;$('s3').textContent=d.total_fees.toLocaleString('en-IN');
+  $('bt').innerHTML=d.by_type.length?d.by_type.map(t=>'<div class="arow"><div><b>'+esc(t.room_type)+'</b><small>'+t.count+' student(s)</small></div><b>'+inr(t.fees)+'</b></div>').join(''):'<p class="empty">No data yet.</p>';
+  const t=d.today;
+  $('td').innerHTML='<span class="chip green">Present '+t.Present+'</span><span class="chip red">Absent '+t.Absent+'</span><span class="chip amber">Leave '+t.Leave+'</span><span class="chip">Not marked '+t.unmarked+'</span>';
+  list=d.students;draw();
+})();
+$('q').oninput=draw;
+</script>
+</body>
+</html>
