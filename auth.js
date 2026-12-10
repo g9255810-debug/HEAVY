@@ -33,12 +33,20 @@ module.exports = function (app, db) {
   const now = () => new Date().toISOString();
 
   // First warden account (only when there are no users yet)
-  if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {
-    const u = (process.env.WARDEN_USER || 'warden').toLowerCase();
+  // First warden account, plus an optional forced password reset
+  const wu = (process.env.WARDEN_USER || 'warden').toLowerCase();
+  if (!db.prepare("SELECT 1 FROM users WHERE role='warden' LIMIT 1").get()) {
     const p = process.env.WARDEN_PASS || 'warden123';
     db.prepare("INSERT INTO users (username, password_hash, role, created_at) VALUES (?,?,'warden',?)")
-      .run(u, bcrypt.hashSync(p, 10), now());
-    console.log(`Created first warden login "${u}". Change its password after you sign in.`);
+      .run(wu, bcrypt.hashSync(p, 10), now());
+    console.log(`Created first warden login "${wu}". Change its password after you sign in.`);
+  }
+  if (process.env.RESET_WARDEN === 'yes' && process.env.WARDEN_PASS) {
+    const ex = db.prepare('SELECT id FROM users WHERE username=?').get(wu);
+    const hash = bcrypt.hashSync(process.env.WARDEN_PASS, 10);
+    if (ex) db.prepare("UPDATE users SET password_hash=?, role='warden', must_change=0 WHERE id=?").run(hash, ex.id);
+    else db.prepare("INSERT INTO users (username, password_hash, role, created_at) VALUES (?,?,'warden',?)").run(wu, hash, now());
+    console.log(`Reset the password of "${wu}" from WARDEN_PASS.`);
   }
 
   // ---------- The lock: runs before every /api route ----------
