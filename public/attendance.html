@@ -3,47 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <title>Attendance - RSR Hostel</title>
 </head>
 <body>
-<div id="loader"><div><div class="brand"><span class="spark"></span>RSR Engineering College</div><p>Hostel Management System &middot; Kadanuthala</p></div><div class="bar"><div class="track"><div id="fill"></div></div><div class="row"><span>Loading</span><span id="count">000</span></div></div></div>
-
-<header><div class="shell">
-  <a class="logo" href="index.html"><span class="spark"></span>RSR Hostel</a>
-  <nav><a href="index.html">Add student</a><a href="records.html">Records</a><a href="attendance.html" class="on">Attendance</a></nav>
-  <div class="clock" id="clock"></div>
-</div></header>
-
-<section class="hero"><div class="shell">
-  <div class="rv"><span class="eyebrow"><i></i>Kadanuthala, SPSR Nellore, Andhra Pradesh &middot; Attendance</span></div>
-  <h1 class="rv">RSR Engineering College</h1>
-  <p class="college rv">Ramireddy Subbarami Reddy Engineering College &middot; Hostel Management System</p>
-  <blockquote class="quote rv" id="quote"></blockquote>
-</div><div class="mark">RSR</div></section>
-
+<div id="top" data-label="Attendance"></div>
 <main><div class="shell">
 <div class="stats"><div><small>Present</small><b id="cp">0</b></div><div><small>Absent</small><b id="ca">0</b></div><div><small>On leave</small><b id="cl">0</b></div><div><small>Not marked</small><b id="cn">0</b></div></div>
 <div class="card">
   <div class="att-top"><h2>Attendance <span class="live"><i></i>Live</span></h2>
   <div class="att-ctl"><input type="date" id="d"><button class="btn ghost" id="all" type="button">Mark all present</button></div></div>
+  <p id="note" style="margin-top:.6rem;font-weight:500"></p>
   <div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div>
   <div id="list"></div>
 </div>
 </div></main>
-
-<footer><b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System</footer>
-
 <script src="common.js"></script>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
 let data=[],t;
 $('d').value=new Date().toLocaleDateString('en-CA');
-async function load(){data=await (await fetch('/api/attendance?date='+$('d').value)).json();render()}
+function note(text,cls){$('note').className=cls||'';$('note').textContent=text}
+
+async function load(){
+  try{
+    const r=await fetch('/api/attendance?date='+$('d').value);
+    if(!r.ok){note('Could not load attendance ('+r.status+')','bad');return}
+    data=await r.json();render();
+  }catch(e){note('Cannot reach the server','bad')}
+}
 function render(){
   const q=$('q').value.toLowerCase();
   const c={Present:0,Absent:0,Leave:0,none:0};data.forEach(s=>c[s.status||'none']++);
@@ -55,12 +46,27 @@ function render(){
 }
 async function mark(id,status){
   const s=data.find(x=>x.hostel_id===id);if(s){s.status=status;render()}
-  await fetch('/api/attendance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hostel_id:id,date:$('d').value,status})});
+  const r=await fetch('/api/attendance',{method:'POST',headers:H,body:JSON.stringify({hostel_id:id,date:$('d').value,status})});
+  if(!r.ok){const e=await r.json().catch(()=>({}));note(e.error||'Could not save ('+r.status+')','bad')}
+  load();
 }
 $('list').onclick=e=>{const b=e.target.closest('button.st');if(b)mark(b.dataset.id,b.dataset.s)};
 $('d').onchange=load;$('q').oninput=render;
-$('all').onclick=async()=>{await fetch('/api/attendance/all',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:$('d').value,status:'Present'})})};
+
+$('all').onclick=async()=>{
+  $('all').disabled=true;note('Marking...','');
+  try{
+    const r=await fetch('/api/attendance/all',{method:'POST',headers:H,body:JSON.stringify({date:$('d').value,status:'Present'})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok)note(d.marked?d.marked+' student(s) marked Present':'Everyone was already marked','ok');
+    else note(d.error||'Could not mark attendance ('+r.status+')','bad');
+  }catch(e){note('Cannot reach the server','bad')}
+  $('all').disabled=false;load();
+};
+
 load();
+setInterval(load,5000);                                   // refresh by itself every 5 seconds
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 live(m=>{if(m.type==='hostel'||(m.type==='attendance'&&m.date===$('d').value)){clearTimeout(t);t=setTimeout(load,100)}});
 </script>
 </body>

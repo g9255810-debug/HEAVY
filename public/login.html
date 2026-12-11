@@ -1,29 +1,107 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 <title>Sign in - RSR Hostel</title>
+<style>
+.tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:1.2rem 0 .2rem}
+.tabs button{padding:.6rem 1.2rem;border-radius:9999px;background:var(--surface);color:#111;font-weight:500;font-size:.9rem}
+.tabs button.on{background:var(--ink);color:#fff}
+.narrow{max-width:30rem;margin-inline:auto}
+input[type=password],input[type=text]{width:100%;padding:.8rem 1rem;border:1px solid transparent;border-radius:.875rem;background:var(--surface);font:inherit;font-size:.95rem;color:#111}
+input:focus{outline:none;border-color:var(--accent);background:#fff}
+.show{display:flex;align-items:center;gap:.4rem;margin-top:.6rem;font-size:.85rem;color:rgba(17,17,17,.7)}
+.show input{width:auto;accent-color:var(--accent)}
+</style>
 </head>
 <body>
-<div id="top" data-label="Sign in"></div>
+<section class="hero" style="padding-top:3rem">
+  <div class="shell">
+    <span class="eyebrow"><i></i>Kadanuthala, SPSR Nellore, Andhra Pradesh</span>
+    <h1>RSR Engineering College</h1>
+    <p class="college">Ramireddy Subbarami Reddy Engineering College &middot; Hostel Management System</p>
+    <blockquote class="quote">&ldquo;Small steps taken every day will take you farther than big plans you never start.&rdquo;</blockquote>
+  </div>
+  <div class="mark">RSR</div>
+</section>
+
 <main><div class="shell">
-<div class="card narrow"><h2>Sign in</h2><p class="hint">Students sign in with their Hostel ID. Staff use the username the warden gave them.</p>
-<form id="f"><label>Username</label><input type="text" id="u" autocomplete="username">
-<label>Password</label><input type="password" id="p" autocomplete="current-password">
-<button class="btn" type="submit">Sign in</button><div id="msg"></div></form></div>
+  <div class="card narrow">
+    <h2>Sign in as</h2>
+    <div class="tabs">
+      <button type="button" data-r="student">Student</button>
+      <button type="button" data-r="warden">Warden</button>
+      <button type="button" data-r="ao">AO</button>
+      <button type="button" data-r="security">Security</button>
+    </div>
+    <p class="hint" id="hint"></p>
+    <form id="f">
+      <label>Username</label>
+      <input type="text" id="u" autocomplete="username" autocapitalize="none">
+      <label>Password</label>
+      <input type="password" id="p" autocomplete="current-password">
+      <label class="show"><input type="checkbox" id="show"> Show password</label>
+      <button class="btn" type="submit" id="btn">Sign in</button>
+      <div id="msg"></div>
+    </form>
+  </div>
 </div></main>
-<script src="common.js"></script>
+
+<footer><b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System</footer>
+
 <script>
-const $=id=>document.getElementById(id);
-const HOME={warden:'records.html',security:'gate.html',ao:'reports.html',student:'me.html'};
-if(localStorage.getItem('token')&&HOME[localStorage.getItem('role')])location.replace(HOME[localStorage.getItem('role')]);
-$('f').onsubmit=async e=>{
+const $ = id => document.getElementById(id);
+const HOME = { warden: 'records.html', security: 'gate.html', ao: 'reports.html', student: 'me.html' };
+const HINT = {
+  student: 'Your username is your Hostel ID. Your first password comes from the warden.',
+  warden: 'Use the warden username and password.',
+  ao: 'Use the AO username the warden created for you.',
+  security: 'Use the security username the warden created for you.'
+};
+let role = localStorage.getItem('lastRole');
+if (!HINT[role]) role = 'student';
+
+function pick(r) {
+  role = r;
+  localStorage.setItem('lastRole', r);
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
+  $('hint').textContent = HINT[r];
+  say('', '');
+}
+function say(text, cls) { $('msg').className = cls; $('msg').textContent = text; }
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => pick(b.dataset.r));
+$('show').onchange = () => { $('p').type = $('show').checked ? 'text' : 'password'; };
+pick(role);
+
+$('f').onsubmit = async e => {
   e.preventDefault();
-  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('u').value,password:$('p').value})});
-  const d=await r.json();
-  if(!r.ok){$('msg').className='bad';$('msg').textContent=d.error;return}
-  localStorage.setItem('token',d.token);localStorage.setItem('role',d.role);localStorage.setItem('username',d.username);
-  location.href=d.must_change?'account.html':HOME[d.role];
+  const u = $('u').value.trim(), p = $('p').value;
+  if (!u || !p) { say('Enter your username and password', 'bad'); return; }
+  $('btn').disabled = true;
+  say('Signing in...', '');
+  const slow = setTimeout(() => say('Waking up the server. This can take up to a minute...', ''), 4000);
+  try {
+    const r = await fetch('/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role, username: u, password: p })
+    });
+    clearTimeout(slow);
+    let d = {};
+    try { d = await r.json(); } catch (x) {}
+    if (!r.ok) { say(d.error || 'Server problem (' + r.status + '). Wait a minute and try again.', 'bad'); $('btn').disabled = false; return; }
+    localStorage.setItem('token', d.token);
+    localStorage.setItem('role', d.role);
+    localStorage.setItem('username', d.username);
+    location.href = d.must_change ? 'account.html' : HOME[d.role];
+  } catch (err) {
+    clearTimeout(slow);
+    say('Cannot reach the server. Wait a minute and try again.', 'bad');
+    $('btn').disabled = false;
+  }
 };
 </script>
 </body>

@@ -21,3 +21,16 @@ const readFaceFast = v => faceapi.detectSingleFace(v, faceOpts()).withFaceLandma
 const readFaceFull = v => faceapi.detectSingleFace(v, faceOpts()).withFaceLandmarks().withFaceDescriptor();
 function eyeRatio(p) { const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y); return (d(p[1], p[5]) + d(p[2], p[4])) / (2 * d(p[0], p[3])); }
 function eyeOpenness(r) { return (eyeRatio(r.landmarks.getLeftEye()) + eyeRatio(r.landmarks.getRightEye())) / 2; }
+// Blink detector that adapts to each person's eyes. Call it with the eye openness of every frame.
+// It returns true once, right after the eyes reopen following a blink.
+function makeBlinkDetector() {
+  let peak = 0, frames = 0, closed = false;
+  return function (e) {
+    frames++;
+    peak = Math.max(e, peak * 0.998);
+    if (frames < 8 || peak < 0.15) return false;
+    if (!closed && e < peak * 0.72) closed = true;
+    else if (closed && e > peak * 0.85) { closed = false; return true; }
+    return false;
+  };
+}

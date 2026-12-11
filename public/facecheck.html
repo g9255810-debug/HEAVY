@@ -12,9 +12,10 @@
 <main><div class="shell">
   <div class="card">
     <h2>Face attendance</h2>
-    <p class="hint">Stand in front of the camera and <b>blink once</b>. This proves a real person is present, then the system marks you Present.</p>
+    <p class="hint">Look at the camera and <b>blink once</b>. The system then marks you Present.</p>
     <video id="video" class="vid" playsinline muted style="margin:1rem 0"></video>
     <p id="status" style="font-weight:500;min-height:1.5rem">Press Start to begin.</p>
+    <label class="opts"><label><input type="checkbox" id="needblink" checked> Require blink (live check)</label></label>
     <button class="btn big" id="go" type="button">Start camera</button>
   </div>
   <div class="card gap"><h2>Marked present this session</h2><div id="done"><p class="empty">Nobody yet.</p></div></div>
@@ -25,8 +26,7 @@
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
-const MATCH=0.5;            // lower = stricter matching
-const OPEN=0.26, CLOSED=0.22; // eye openness thresholds for the blink check
+const MATCH=0.55;   // a face closer than this counts as the same person (lower = stricter)
 let running=false,faces=[];const recent={},done=[];
 const say=t=>$('status').textContent=t;
 
@@ -34,42 +34,54 @@ $('go').onclick=async()=>{
   if(running){running=false;return}
   try{
     say('Loading face models...');await loadFaceModels();
-    const list=await (await fetch('/api/faces')).json();
+    const r=await fetch('/api/faces');
+    if(!r.ok){say('Could not load enrolled faces ('+r.status+'). Sign in as warden.');return}
+    const list=await r.json();
     faces=list.map(f=>({id:f.hostel_id,name:f.student_name,vec:new Float32Array(f.descriptor)}));
     if(!faces.length){say('No faces enrolled yet. Use the Enroll page first.');return}
     await startCamera($('video'));
   }catch(err){say('Camera or model problem: '+err.message+'. Use http://localhost:3000 or HTTPS and allow the camera.');return}
   running=true;$('go').textContent='Stop camera';loop();
 };
+
 async function loop(){
-  const v=$('video');let wasOpen=false;
+  const v=$('video');let blink=makeBlinkDetector();
   while(running){
     const r=await readFaceFast(v);
-    if(!r){say('Looking for a face...');wasOpen=false;await sleep(120);continue}
-    const e=eyeOpenness(r);
-    if(e>OPEN)wasOpen=true;
-    if(wasOpen&&e<CLOSED){                    // a blink was seen: now identify the face
-      wasOpen=false;
+    if(!r){say('Looking for a face...');blink=makeBlinkDetector();await sleep(150);continue}
+    const needBlink=$('needblink').checked;
+    let go=true;
+    if(needBlink){go=blink(eyeOpenness(r));if(!go)say('Face found. Blink once to confirm you are live.')}
+    if(go){
       const f=await readFaceFull(v);
       if(f)await identify(f.descriptor);else say('Face not clear, try again.');
-      await sleep(600);
-    }else say('Face found. Blink once to confirm you are live.');
+      blink=makeBlinkDetector();
+      await sleep(needBlink?800:1500);
+    }
     await sleep(60);
   }
   stopCamera(v);$('go').textContent='Start camera';say('Camera stopped.');
 }
+
 async function identify(desc){
   let best=null,bd=9;
   for(const f of faces){const d=faceapi.euclideanDistance(desc,f.vec);if(d<bd){bd=d;best=f}}
-  if(!best||bd>MATCH){say('Face not recognised. Ask the warden to enroll you.');return}
+  if(!best||bd>MATCH){
+    say('Not recognised. Closest: '+(best?best.name:'none')+' (distance '+bd.toFixed(2)+', must be under '+MATCH+'). Try better light, or enroll again.');
+    return;
+  }
   if(recent[best.id]&&Date.now()-recent[best.id]<60000){say(best.name+' is already marked.');return}
-  recent[best.id]=Date.now();
   const r=await fetch('/api/attendance',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({hostel_id:best.id,date:new Date().toLocaleDateString('en-CA'),status:'Present'})});
-  if(r.ok){say('Welcome '+best.name+'. Marked Present \u2714');
+  if(r.ok){
+    recent[best.id]=Date.now();
+    say('Welcome '+best.name+'. Marked Present \u2714');
     done.unshift(best.name+' ('+best.id+') at '+new Date().toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}));
-    $('done').innerHTML=done.map(x=>'<div class="arow"><b>'+esc(x)+'</b><span class="chip green">Present</span></div>').join('')}
-  else say('Could not save attendance.');
+    $('done').innerHTML=done.map(x=>'<div class="arow"><b>'+esc(x)+'</b><span class="chip green">Present</span></div>').join('');
+  }else{
+    const e=await r.json().catch(()=>({}));
+    say('Could not save attendance: '+(e.error||r.status));
+  }
 }
 </script>
 </body>
