@@ -136,7 +136,7 @@ app.post('/api/attendance/all', (req, res) => {
   broadcast('attendance', { date });
   res.json({ ok: true, marked: rows.length });
 });
-require('./extra')(app,db,broadcast);
+require('./stage2')(app,db,broadcast);
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, '0.0.0.0', () => {

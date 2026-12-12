@@ -37,9 +37,14 @@ const RULES = [
   ['GET',  /^\/events$/, 'any'],
   ['POST', /^\/password$/, 'any'],
   ['GET',  /^\/me$/, ['student']],
+  ['POST', /^\/leave-requests$/, ['student']],
+  ['GET',  /^\/my-leaves$/, ['student']],
   ['GET',  /^\/gate\/students$/, ['security', 'warden']],
   ['GET',  /^\/gate\/log$/, ['security', 'warden']],
+  ['GET',  /^\/gate\/register$/, ['security', 'warden']],
   ['POST', /^\/gate$/, ['security', 'warden']],
+  ['POST', /^\/gate\/scan$/, ['security', 'warden']],
+  ['POST', /^\/gate\/record$/, ['security', 'warden']],
   ['POST', /^\/register\/staff$/, ['ao']]
 ];
 

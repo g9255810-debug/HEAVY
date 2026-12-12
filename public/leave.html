@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Leave - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Leave request"></div>
+<main><div class="shell">
+<div class="card narrow">
+  <h2>Request leave</h2>
+  <p class="hint">Send the request here. The warden approves it in person, with your face.</p>
+  <div class="row"><div><label>From</label><input type="date" id="from"></div><div><label>To</label><input type="date" id="to"></div></div>
+  <label>Reason *</label><input type="text" id="reason" placeholder="Home visit, medical, function...">
+  <button class="btn" id="send" type="button">Send request</button><div id="msg"></div>
+</div>
+<div class="card gap"><h2>My requests</h2><div id="list"></div></div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const todayStr=()=>new Date().toLocaleDateString('en-CA');
+$('from').value=todayStr();$('to').value=todayStr();
+async function load(){
+  const r=await fetch('/api/my-leaves');if(!r.ok)return;
+  const l=await r.json();
+  $('list').innerHTML=l.length?l.map(x=>'<div class="arow"><div><b>'+x.from_date+' to '+x.to_date+'</b><small>'+esc(x.reason)+'</small></div>'
+   +'<span class="chip '+(x.status==='approved'?'green':x.status==='rejected'?'red':'amber')+'">'+esc(x.status)+(x.decided_by?' by '+esc(x.decided_by):'')+'</span></div>').join(''):'<p class="empty">No requests yet.</p>';
+}
+$('send').onclick=async()=>{
+  const r=await fetch('/api/leave-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from_date:$('from').value,to_date:$('to').value,reason:$('reason').value})});
+  const d=await r.json().catch(()=>({}));
+  $('msg').className=r.ok?'ok':'bad';$('msg').textContent=r.ok?'Request sent \u2714':(d.error||'Could not send');
+  if(r.ok){$('reason').value='';load()}
+};
+load();
+live(m=>{if(m.type==='leave')load()});
+</script>
+</body>
+</html>

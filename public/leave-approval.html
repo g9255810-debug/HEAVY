@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Leave approval - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Leave approval"></div>
+<main><div class="shell">
+<div class="card">
+  <h2>Pending leave requests <span class="live"><i></i>Live</span></h2>
+  <div id="pending"></div>
+</div>
+<div class="card gap">
+  <h2>Approve a leave with the student's face</h2>
+  <p class="hint">1. Scan the student's face. 2. Check the reason and dates. 3. Approve. The student is removed from the present list automatically.</p>
+  <video id="video" class="vid" playsinline muted style="margin:1rem 0;display:none"></video>
+  <p id="status" style="font-weight:500;min-height:1.5rem">Press Scan student face.</p>
+  <button class="btn big" id="scan" type="button">Scan student face</button>
+  <div class="facebox" id="form" style="display:none">
+    <b id="who" style="font-size:1.2rem"></b><small id="whoinfo" style="display:block;color:var(--muted)"></small>
+    <label>Reason *</label><input type="text" id="reason" placeholder="Home visit, medical, function...">
+    <div class="row"><div><label>From</label><input type="date" id="from"></div><div><label>To</label><input type="date" id="to"></div></div>
+    <button class="btn" id="approve" type="button">Approve leave</button>
+    <button class="btn ghost" id="cancelform" type="button">Cancel</button>
+    <div id="msg"></div>
+  </div>
+</div>
+<div class="card gap"><h2>Approved leaves</h2><div id="done"></div></div>
+</div></main>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<script src="face.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
+const todayStr=()=>new Date().toLocaleDateString('en-CA');
+const say=t=>$('status').textContent=t;
+let reqs=[],picked=null,who=null,scanning=false,cancel=false;
+
+async function load(){
+  const r=await fetch('/api/leave-requests');if(!r.ok)return;
+  reqs=await r.json();
+  $('pending').innerHTML=reqs.length?reqs.map(q=>'<div class="arow"><div><b>'+esc(q.name)+'</b><small>'+esc(q.hostel_id)+' &middot; Room '+q.room+' &middot; '+q.from_date+' to '+q.to_date+'</small><small>'+esc(q.reason)+'</small></div>'
+    +'<div class="abtns"><button class="st Present" data-a="use" data-id="'+q.id+'">Use</button><button class="st Absent" data-a="no" data-id="'+q.id+'">Reject</button></div></div>').join(''):'<p class="empty">No pending requests.</p>';
+  const l=await (await fetch('/api/leave/list')).json();
+  $('done').innerHTML=l.length?l.map(x=>'<div class="arow"><div><b>'+esc(x.name)+'</b><small>'+esc(x.hostel_id)+' &middot; '+x.from_date+' to '+x.to_date+' &middot; '+esc(x.reason)+'</small>'
+    +'<span class="chip amber">Approved by '+esc(x.approved_by||'')+'</span>'+(x.face_ok?'<span class="chip green">Face verified</span>':'')+'</div>'
+    +'<button class="st Absent" data-a="del" data-id="'+x.id+'">Cancel leave</button></div>').join(''):'<p class="empty">No leaves yet.</p>';
+}
+$('pending').onclick=async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  if(b.dataset.a==='use'){picked=reqs.find(q=>String(q.id)===b.dataset.id);say('Selected '+picked.name+'. Now scan '+picked.name+"'s face.")}
+  else{await fetch('/api/leave-requests/'+b.dataset.id+'/reject',{method:'POST'});load()}
+};
+$('done').onclick=async e=>{
+  const b=e.target.closest('button[data-a="del"]');if(!b)return;
+  if(confirm('Cancel this leave?')){await fetch('/api/leave/'+b.dataset.id,{method:'DELETE'});load()}
+};
+
+$('scan').onclick=async()=>{
+  if(scanning){cancel=true;return}
+  const v=$('video');
+  try{say('Loading face models...');await loadFaceModels();await startCamera(v);v.style.display='block'}
+  catch(err){say('Camera or model problem: '+err.message+'. Use localhost or HTTPS and allow the camera.');return}
+  scanning=true;cancel=false;$('scan').textContent='Cancel scan';$('form').style.display='none';
+  const got=await waitForFace(v,{needBlink:false,onStatus:say,cancelled:()=>cancel});
+  stopCamera(v);v.style.display='none';scanning=false;$('scan').textContent='Scan student face';
+  if(!got){say('Scan cancelled.');return}
+  say('Checking...');
+  try{
+    const r=await fetch('/api/face/identify',{method:'POST',headers:H,body:JSON.stringify({descriptor:got.descriptor})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){say(d.error||'Server problem');return}
+    if(!d.match){say('Face not recognised'+(d.closest?' (closest: '+d.closest.name+', distance '+d.closest.distance+')':'')+'. Try again in better light.');return}
+    if(d.match.kind!=='student'){say(d.match.name+' is a staff member, not a student.');return}
+    if(picked&&picked.hostel_id!==d.match.id){say('This face is '+d.match.name+', but you selected '+picked.name+'. Scan the right student.');return}
+    const q=picked||reqs.find(x=>x.hostel_id===d.match.id)||null;
+    who={hostel_id:d.match.id,name:d.match.name,descriptor:got.descriptor,request_id:q?q.id:null};
+    $('who').textContent=d.match.name;$('whoinfo').textContent=d.match.id+(q?' \u00B7 has a pending request':'');
+    $('reason').value=q?q.reason:'';$('from').value=q?q.from_date:todayStr();$('to').value=q?q.to_date:todayStr();
+    $('msg').textContent='';$('form').style.display='block';say('Face matched: '+d.match.name+'. Check the details and approve.');
+  }catch(e){say('Cannot reach the server')}
+};
+$('cancelform').onclick=()=>{$('form').style.display='none';who=null;picked=null;say('Cancelled.')};
+$('approve').onclick=async()=>{
+  if(!who)return;
+  $('approve').disabled=true;
+  const r=await fetch('/api/leave/approve',{method:'POST',headers:H,body:JSON.stringify({hostel_id:who.hostel_id,from_date:$('from').value,to_date:$('to').value,reason:$('reason').value,descriptor:who.descriptor,request_id:who.request_id})});
+  const d=await r.json().catch(()=>({}));
+  $('approve').disabled=false;
+  $('msg').className=r.ok?'ok':'bad';$('msg').textContent=r.ok?'Leave approved \u2714 and removed from the present list':(d.error||'Could not approve');
+  if(r.ok){who=null;picked=null;setTimeout(()=>{$('form').style.display='none';say('Done. You can scan the next student.')},1500);load()}
+};
+load();
+live(m=>{if(m.type==='leave')load()});
+</script>
+</body>
+</html>

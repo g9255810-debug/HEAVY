@@ -1,73 +1,101 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
 <title>Attendance - RSR Hostel</title>
 </head>
 <body>
 <div id="top" data-label="Attendance"></div>
 <main><div class="shell">
-<div class="stats"><div><small>Present</small><b id="cp">0</b></div><div><small>Absent</small><b id="ca">0</b></div><div><small>On leave</small><b id="cl">0</b></div><div><small>Not marked</small><b id="cn">0</b></div></div>
-<div class="card">
-  <div class="att-top"><h2>Attendance <span class="live"><i></i>Live</span></h2>
-  <div class="att-ctl"><input type="date" id="d"><button class="btn ghost" id="all" type="button">Mark all present</button></div></div>
-  <p id="note" style="margin-top:.6rem;font-weight:500"></p>
-  <div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div>
-  <div id="list"></div>
-</div>
+  <div class="card">
+    <h2>Face attendance</h2>
+    <p class="hint">Stand in front of the camera. Students and staff are marked present automatically when the face is recognised.</p>
+    <video id="video" class="vid" playsinline muted style="margin:1rem 0"></video>
+    <p id="status" style="font-weight:500;min-height:1.5rem">Press Start to begin.</p>
+    <label class="opts"><label><input type="checkbox" id="needblink" checked> Require blink (live check)</label></label>
+    <button class="btn big" id="go" type="button">Start camera</button>
+  </div>
+
+  <div class="stats gap">
+    <div><small>Present</small><b id="cp">0</b></div><div><small>Absent</small><b id="ca">0</b></div>
+    <div><small>On leave</small><b id="cl">0</b></div><div><small>Staff present</small><b id="cs">0</b></div>
+  </div>
+
+  <div class="card">
+    <div class="att-top"><h2>Attendance register <span class="live"><i></i>Live</span></h2><div class="att-ctl"><input type="date" id="d"></div></div>
+    <p id="note" style="margin-top:.6rem;font-weight:500"></p>
+    <h3 style="margin:1.2rem 0 .2rem">Present</h3><div id="present"></div>
+    <h3 style="margin:1.2rem 0 .2rem">Absent</h3><div id="absent"></div>
+    <h3 style="margin:1.2rem 0 .2rem">On leave</h3><div id="leave"></div>
+    <h3 style="margin:1.2rem 0 .2rem">Staff</h3><div id="staff"></div>
+  </div>
 </div></main>
 <script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<script src="face.js"></script>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
 const H={'Content-Type':'application/json'};
-let data=[],t;
-$('d').value=new Date().toLocaleDateString('en-CA');
-function note(text,cls){$('note').className=cls||'';$('note').textContent=text}
+const todayStr=()=>new Date().toLocaleDateString('en-CA');
+const tm=s=>s?new Date(s).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}):'';
+const say=t=>$('status').textContent=t;
+let running=false;
+$('d').value=todayStr();
 
-async function load(){
+async function board(){
   try{
-    const r=await fetch('/api/attendance?date='+$('d').value);
-    if(!r.ok){note('Could not load attendance ('+r.status+')','bad');return}
-    data=await r.json();render();
-  }catch(e){note('Cannot reach the server','bad')}
+    const r=await fetch('/api/attendance/board?date='+$('d').value);
+    if(!r.ok){$('note').className='bad';$('note').textContent='Could not load ('+r.status+')';return}
+    const b=await r.json();$('note').textContent='';render(b);
+  }catch(e){$('note').className='bad';$('note').textContent='Cannot reach the server'}
 }
-function render(){
-  const q=$('q').value.toLowerCase();
-  const c={Present:0,Absent:0,Leave:0,none:0};data.forEach(s=>c[s.status||'none']++);
-  $('cp').textContent=c.Present;$('ca').textContent=c.Absent;$('cl').textContent=c.Leave;$('cn').textContent=c.none;
-  const rows=data.filter(s=>!q||(s.student_name+' '+s.hostel_id+' '+s.room_number).toLowerCase().includes(q));
-  $('list').innerHTML=rows.length?rows.map(s=>`<div class="arow"><div><b>${esc(s.student_name)}</b><small>${esc(s.hostel_id)} &middot; Room ${s.room_number}</small></div>
-  <div class="abtns">${['Present','Absent','Leave'].map(x=>`<button class="st ${x}${s.status===x?' on':''}" data-id="${esc(s.hostel_id)}" data-s="${x}">${x==='Leave'?'On leave':x}</button>`).join('')}</div></div>`).join('')
-  :'<p class="empty">No students found in the hostel for this date.</p>';
+const empty=t=>'<p class="empty">'+t+'</p>';
+function render(b){
+  $('cp').textContent=b.counts.present;$('ca').textContent=b.counts.absent;$('cl').textContent=b.counts.leave;$('cs').textContent=b.counts.staff_present+'/'+b.counts.staff_total;
+  $('present').innerHTML=b.present.length?b.present.map(s=>'<div class="arow"><div><b>'+esc(s.name)+'</b><small>'+esc(s.hostel_id)+' &middot; Room '+s.room+' &middot; '+tm(s.at)+'</small></div><span class="chip green">Present &middot; '+(s.method==='face'?'face':'manual')+'</span></div>').join(''):empty('Nobody present yet.');
+  $('absent').innerHTML=b.absent.length?b.absent.map(s=>'<div class="arow"><div><b>'+esc(s.name)+'</b><small>'+esc(s.hostel_id)+' &middot; Room '+s.room+'</small><span class="chip red">'+(s.marked==='Absent'?'Absent':'Not marked')+'</span></div><button class="st Present" data-id="'+esc(s.hostel_id)+'">Mark present (manual)</button></div>').join(''):empty('Everyone is accounted for.');
+  $('leave').innerHTML=b.leave.length?b.leave.map(s=>'<div class="arow"><div><b>'+esc(s.name)+'</b><small>'+esc(s.hostel_id)+' &middot; Room '+s.room+(s.reason?' &middot; '+esc(s.reason):'')+'</small></div><span class="chip amber">Leave'+(s.approved_by?' &middot; approved by '+esc(s.approved_by):'')+'</span></div>').join(''):empty('Nobody on leave.');
+  $('staff').innerHTML=b.staff.length?b.staff.map(s=>'<div class="arow"><div><b>'+esc(s.name)+'</b><small>'+esc(s.role)+(s.at?' &middot; '+tm(s.at):'')+'</small></div><span class="chip '+(s.at?'green':'red')+'">'+(s.at?'Present':'Absent')+'</span></div>').join(''):empty('No staff registered.');
 }
-async function mark(id,status){
-  const s=data.find(x=>x.hostel_id===id);if(s){s.status=status;render()}
-  const r=await fetch('/api/attendance',{method:'POST',headers:H,body:JSON.stringify({hostel_id:id,date:$('d').value,status})});
-  if(!r.ok){const e=await r.json().catch(()=>({}));note(e.error||'Could not save ('+r.status+')','bad')}
-  load();
-}
-$('list').onclick=e=>{const b=e.target.closest('button.st');if(b)mark(b.dataset.id,b.dataset.s)};
-$('d').onchange=load;$('q').oninput=render;
-
-$('all').onclick=async()=>{
-  $('all').disabled=true;note('Marking...','');
-  try{
-    const r=await fetch('/api/attendance/all',{method:'POST',headers:H,body:JSON.stringify({date:$('d').value,status:'Present'})});
-    const d=await r.json().catch(()=>({}));
-    if(r.ok)note(d.marked?d.marked+' student(s) marked Present':'Everyone was already marked','ok');
-    else note(d.error||'Could not mark attendance ('+r.status+')','bad');
-  }catch(e){note('Cannot reach the server','bad')}
-  $('all').disabled=false;load();
+$('absent').onclick=async e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  b.disabled=true;
+  const r=await fetch('/api/attendance/manual',{method:'POST',headers:H,body:JSON.stringify({hostel_id:b.dataset.id,date:$('d').value,status:'Present'})});
+  if(!r.ok){$('note').className='bad';$('note').textContent=(await r.json().catch(()=>({}))).error||'Could not save'}
+  board();
 };
+$('d').onchange=board;
 
-load();
-setInterval(load,5000);                                   // refresh by itself every 5 seconds
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
-live(m=>{if(m.type==='hostel'||(m.type==='attendance'&&m.date===$('d').value)){clearTimeout(t);t=setTimeout(load,100)}});
+$('go').onclick=async()=>{
+  if(running){running=false;return}
+  if($('d').value!==todayStr()){say('Camera attendance works for today only. Set the date back to today.');return}
+  try{
+    say('Loading face models...');await loadFaceModels();
+    await startCamera($('video'));
+  }catch(err){say('Camera or model problem: '+err.message+'. Use localhost or HTTPS and allow the camera.');return}
+  running=true;$('go').textContent='Stop camera';loop();
+};
+async function loop(){
+  while(running){
+    const got=await waitForFace($('video'),{needBlink:$('needblink').checked,onStatus:say,cancelled:()=>!running});
+    if(!got)break;
+    say('Checking...');
+    try{
+      const r=await fetch('/api/attendance/face',{method:'POST',headers:H,body:JSON.stringify({descriptor:got.descriptor,date:todayStr()})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok)say(d.error||'Server problem ('+r.status+')');
+      else if(d.ok)say((d.already?'Already marked: ':'Marked present: ')+d.name+(d.kind==='staff'?' (staff)':'')+' \u2714');
+      else say((d.message||'Not recognised')+(d.closest?' (closest: '+d.closest.name+', distance '+d.closest.distance+')':''));
+    }catch(e){say('Cannot reach the server')}
+    board();
+    await sleep(2000);
+  }
+  stopCamera($('video'));$('go').textContent='Start camera';say('Camera stopped.');
+}
+board();setInterval(board,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)board()});
+live(m=>{if(['attendance','leave','hostel'].includes(m.type))board()});
 </script>
 </body>
 </html>

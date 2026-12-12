@@ -1,55 +1,125 @@
 <!DOCTYPE html>
 <html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<title>Security gate - RSR Hostel</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>Gate - RSR Hostel</title>
 </head>
 <body>
 <div id="top" data-label="Security gate"></div>
 <main><div class="shell">
-  <div class="stats"><div><small>Inside</small><b id="ci">0</b></div><div><small>Outside</small><b id="co">0</b></div></div>
-  <div class="card">
-    <h2>Gate register <span class="live"><i></i>Live</span></h2>
-    <p class="hint">Find the student, choose the reason, then tap Out or In.</p>
-    <div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div>
-    <label>Reason for going out</label>
-    <select id="reason"><option>College outing</option><option>Home visit</option><option>Medical</option><option>Shopping / personal</option><option>Other</option></select>
-    <div id="list"></div>
+<div class="stats"><div><small>Inside</small><b id="ci">0</b></div><div><small>Outside</small><b id="co">0</b></div></div>
+<div class="card">
+  <h2>Scan a face at the gate</h2>
+  <p class="hint">The student looks at the camera. The system finds them, suggests Out or In, and fills the reason.</p>
+  <video id="video" class="vid" playsinline muted style="margin:1rem 0;display:none"></video>
+  <p id="status" style="font-weight:500;min-height:1.5rem">Press Scan face.</p>
+  <label class="opts"><label><input type="checkbox" id="needblink"> Require blink</label></label>
+  <button class="btn big" id="scan" type="button">Scan face</button>
+  <div class="facebox" id="res" style="display:none">
+    <div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
+      <img id="rphoto" alt="" style="width:120px;border-radius:1rem;background:#000">
+      <div><b id="rname" style="font-size:1.2rem"></b><small id="rinfo" style="display:block;color:var(--muted)"></small><span id="rchip" class="chip"></span></div>
+    </div>
+    <label>Reason</label><select id="reason"></select>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+      <button class="btn" id="bout" type="button">Record OUT</button>
+      <button class="btn" id="bin" type="button" style="background:#2e7d32">Record IN</button>
+      <button class="btn ghost" id="bcancel" type="button">Cancel</button>
+    </div>
   </div>
-  <div class="card gap"><h2>Recent gate entries</h2><div id="log"></div></div>
+</div>
+
+<div class="card gap">
+  <h2>Manual entry <span class="live"><i></i>Live</span></h2>
+  <p class="hint">If the camera cannot recognise someone, find them here.</p>
+  <div class="search"><input type="search" id="q" placeholder="Search name, ID or room"></div>
+  <label>Reason for going out</label>
+  <select id="mreason"><option>College outing</option><option>Home visit</option><option>Medical</option><option>Shopping / personal</option><option>Other</option></select>
+  <div id="list"></div>
+</div>
+
+<div class="card gap"><h2>Gate register</h2><div id="log"></div></div>
 </div></main>
 <script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<script src="face.js"></script>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
 const tm=s=>new Date(s).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
-let data=[];
+const say=t=>$('status').textContent=t;
+const REASONS=['College outing','Home visit','Medical','Shopping / personal','Other'];
+let data=[],scanning=false,cancel=false,pending=null;
+
+// ---------- register and manual list ----------
 async function load(){
-  data=await (await fetch('/api/gate/students')).json();render();
-  const g=await (await fetch('/api/gate/log')).json();
-  $('log').innerHTML=g.length?g.map(x=>`<div class="arow"><div><b>${esc(x.student_name)}</b><small>${esc(x.hostel_id)} &middot; Room ${x.room_number}${x.reason?' &middot; '+esc(x.reason):''}</small></div>
-  <div><span class="chip ${x.direction==='Out'?'red':'green'}">${x.direction}</span><small>${tm(x.at)}</small></div></div>`).join(''):'<p class="empty">No entries yet.</p>';
+  const r=await fetch('/api/gate/students');if(!r.ok)return;
+  data=await r.json();render();
+  const g=await (await fetch('/api/gate/register')).json();
+  $('log').innerHTML=g.length?g.map(x=>'<div class="arow"><div style="display:flex;gap:.8rem;align-items:center">'
+    +(x.photo?'<img src="'+x.photo+'" alt="" style="width:64px;border-radius:.6rem">':'')
+    +'<div><b>'+esc(x.name)+'</b><small>'+esc(x.hostel_id)+' &middot; Room '+x.room+(x.reason?' &middot; '+esc(x.reason):'')+'</small><small>'+tm(x.at)+' &middot; '+esc(x.method)+' &middot; by '+esc(x.by_user||'')+'</small></div></div>'
+    +'<span class="chip '+(x.direction==='Out'?'red':'green')+'">'+x.direction+'</span></div>').join(''):'<p class="empty">No entries yet.</p>';
 }
 function render(){
   const q=$('q').value.toLowerCase();
-  const out=data.filter(s=>s.last_dir==='Out').length;
-  $('co').textContent=out;$('ci').textContent=data.length-out;
+  const out=data.filter(s=>s.last_dir==='Out').length;$('co').textContent=out;$('ci').textContent=data.length-out;
   const rows=data.filter(s=>!q||(s.student_name+' '+s.hostel_id+' '+s.room_number).toLowerCase().includes(q));
-  $('list').innerHTML=rows.length?rows.map(s=>`<div class="arow"><div><b>${esc(s.student_name)}</b>
-  <small>${esc(s.hostel_id)} &middot; Room ${s.room_number} &middot; ${s.last_dir==='Out'?'Outside since '+tm(s.last_at):'Inside'}</small></div>
-  <div class="abtns"><button class="st Absent${s.last_dir==='Out'?'':' on'}" data-id="${esc(s.hostel_id)}" data-d="Out">Out</button>
-  <button class="st Present${s.last_dir==='Out'?' on':''}" data-id="${esc(s.hostel_id)}" data-d="In">In</button></div></div>`).join(''):'<p class="empty">No students found.</p>';
+  $('list').innerHTML=rows.length?rows.map(s=>'<div class="arow"><div><b>'+esc(s.student_name)+'</b><small>'+esc(s.hostel_id)+' &middot; Room '+s.room_number+' &middot; '+(s.last_dir==='Out'?'Outside since '+tm(s.last_at):'Inside')+'</small></div>'
+    +'<div class="abtns"><button class="st Absent'+(s.last_dir==='Out'?'':' on')+'" data-id="'+esc(s.hostel_id)+'" data-d="Out">Out</button><button class="st Present'+(s.last_dir==='Out'?' on':'')+'" data-id="'+esc(s.hostel_id)+'" data-d="In">In</button></div></div>').join(''):'<p class="empty">No students found.</p>';
+}
+async function record(body){
+  const r=await fetch('/api/gate/record',{method:'POST',headers:H,body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)alert(d.error||'Could not save');
+  return r.ok;
 }
 $('list').onclick=async e=>{
   const b=e.target.closest('button[data-d]');if(!b)return;
-  await fetch('/api/gate',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({hostel_id:b.dataset.id,direction:b.dataset.d,reason:b.dataset.d==='Out'?$('reason').value:''})});
+  await record({hostel_id:b.dataset.id,direction:b.dataset.d,reason:b.dataset.d==='Out'?$('mreason').value:'',method:'manual'});
   load();
 };
-$('q').oninput=render;load();
+$('q').oninput=render;
+
+// ---------- face scan ----------
+$('scan').onclick=async()=>{
+  if(scanning){cancel=true;return}
+  const v=$('video');
+  try{
+    say('Loading face models...');await loadFaceModels();
+    await startCamera(v);v.style.display='block';
+  }catch(err){say('Camera or model problem: '+err.message+'. Use localhost or HTTPS and allow the camera.');return}
+  scanning=true;cancel=false;$('scan').textContent='Cancel scan';$('res').style.display='none';
+  const got=await waitForFace(v,{needBlink:$('needblink').checked,onStatus:say,cancelled:()=>cancel});
+  stopCamera(v);v.style.display='none';scanning=false;$('scan').textContent='Scan face';
+  if(!got){say('Scan cancelled.');return}
+  say('Checking...');
+  try{
+    const r=await fetch('/api/gate/scan',{method:'POST',headers:H,body:JSON.stringify({descriptor:got.descriptor})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){say(d.error||'Server problem ('+r.status+')');return}
+    if(!d.ok){say((d.message||'Not recognised')+(d.closest?' (closest: '+d.closest.name+', distance '+d.closest.distance+')':'')+'. Use manual entry below.');return}
+    pending={hostel_id:d.student.hostel_id,photo:got.photo};
+    $('rphoto').src=got.photo;$('rname').textContent=d.student.name;
+    $('rinfo').textContent=d.student.hostel_id+' \u00B7 Room '+d.student.room;
+    $('rchip').className='chip '+(d.last_dir==='Out'?'red':'green');$('rchip').textContent=d.last_dir==='Out'?'Currently outside':'Currently inside';
+    let opts=REASONS.map(x=>'<option>'+esc(x)+'</option>').join('');
+    if(d.leave)opts='<option>'+esc('Approved leave: '+d.leave.reason)+'</option>'+opts;
+    $('reason').innerHTML=opts;
+    $('bout').style.opacity=d.suggest==='Out'?'1':'.45';$('bin').style.opacity=d.suggest==='In'?'1':'.45';
+    $('res').style.display='block';say('Found '+d.student.name+'. Confirm Out or In below.');
+  }catch(e){say('Cannot reach the server')}
+};
+async function confirmGate(direction){
+  if(!pending)return;
+  const ok=await record({hostel_id:pending.hostel_id,direction,reason:direction==='Out'?$('reason').value:'',photo:pending.photo,method:'face'});
+  if(ok){say('Recorded '+direction.toUpperCase()+' for '+$('rname').textContent+' \u2714');$('res').style.display='none';pending=null;load()}
+}
+$('bout').onclick=()=>confirmGate('Out');$('bin').onclick=()=>confirmGate('In');
+$('bcancel').onclick=()=>{$('res').style.display='none';pending=null;say('Cancelled.')};
+
+load();setInterval(load,20000);
 live(m=>{if(m.type==='gate'||m.type==='hostel')load()});
 </script>
 </body>
