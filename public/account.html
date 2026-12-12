@@ -16,7 +16,7 @@
 <script src="common.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const HOME={warden:'records.html',security:'gate.html',ao:'reports.html',student:'me.html'};
+const HOME={ao:'people.html',warden:'records.html',security:'gate.html',student:'me.html'};
 $('who').textContent='Signed in as '+localStorage.getItem('username')+' ('+localStorage.getItem('role')+')';
 $('f').onsubmit=async e=>{
   e.preventDefault();

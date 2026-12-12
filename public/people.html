@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<title>People - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="People and passwords"></div>
+<main><div class="shell">
+<div class="stats"><div><small>People</small><b id="c1">0</b></div><div><small>With face</small><b id="c2">0</b></div><div><small>Must change password</small><b id="c3">0</b></div></div>
+<div class="card">
+  <h2>Accounts</h2>
+  <p class="hint">Reset password sets the first password again (date of birth for students, phone number for staff). The person must change it at the next sign in.</p>
+  <div class="search"><input type="search" id="q" placeholder="Search name, username or role"></div>
+  <div id="list"></div>
+</div>
+</div></main>
+<script src="common.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+let data=[];
+async function load(){
+  const r=await fetch('/api/people');
+  if(!r.ok){$('list').innerHTML='<p class="empty">Could not load ('+r.status+')</p>';return}
+  data=await r.json();render();
+}
+function render(){
+  const q=$('q').value.toLowerCase();
+  $('c1').textContent=data.length;$('c2').textContent=data.filter(p=>p.has_face).length;$('c3').textContent=data.filter(p=>p.must_change).length;
+  const rows=data.filter(p=>!q||(p.name+' '+p.username+' '+p.role).toLowerCase().includes(q));
+  const me=localStorage.getItem('username');
+  $('list').innerHTML=rows.length?rows.map(p=>`<div class="arow"><div><b>${esc(p.name)}</b><small>${esc(p.username)} &middot; ${esc(p.role)}</small>
+   <span class="chip ${p.has_face?'green':'amber'}">${p.has_face?'Face enrolled':'No face'}</span>${p.must_change?'<span class="chip amber">First password not changed</span>':''}</div>
+   ${p.role==='ao'||p.username===me?'':`<div class="abtns"><button class="st" data-a="reset" data-id="${p.id}">Reset password</button><button class="st Absent" data-a="del" data-id="${p.id}">Remove login</button></div>`}</div>`).join('')
+   :'<p class="empty">Nobody found.</p>';
+}
+$('list').onclick=async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  if(b.dataset.a==='reset'){
+    if(!confirm('Reset this password to the first password?'))return;
+    const r=await fetch('/api/people/'+b.dataset.id+'/reset',{method:'POST'});const d=await r.json();
+    alert(r.ok?'Done.\nUsername: '+d.username+'\nFirst password: '+d.first_password+'\nWrite it down now.':d.error);
+  }else{
+    if(!confirm('Remove this login? The student record stays.'))return;
+    const r=await fetch('/api/people/'+b.dataset.id,{method:'DELETE'});
+    if(!r.ok)alert((await r.json()).error);
+  }
+  load();
+};
+$('q').oninput=render;load();
+</script>
+</body>
+</html>

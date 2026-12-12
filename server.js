@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS attendance (
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-require('./auth')(app, db);
+require('./register')(app,db,broadcast);
 
 // ---------- Live updates (Server-Sent Events) ----------
 const clients = new Set();

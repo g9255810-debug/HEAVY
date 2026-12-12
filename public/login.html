@@ -7,28 +7,34 @@
 <link rel="stylesheet" href="style.css">
 <title>Sign in - RSR Hostel</title>
 <style>
+.top{display:flex;align-items:center;gap:1rem;padding:1.25rem 0}
+.top img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#fff;border:1px solid var(--line)}
+.top b{display:block;font-size:1.1rem;font-weight:600}
+.top small{color:var(--muted)}
+.banner{width:100%;height:clamp(150px,30vw,300px);object-fit:cover;border-radius:1.25rem;display:block}
+.title{font-size:clamp(1.8rem,5vw,2.8rem);font-weight:600;letter-spacing:-.02em;margin:1.5rem 0 .5rem}
+.q{padding-left:1rem;border-left:3px solid var(--accent);font-size:1.05rem;font-weight:500;line-height:1.4;max-width:46ch;margin-bottom:1.5rem}
+.narrow{max-width:30rem;margin-inline:auto}
 .tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:1.2rem 0 .2rem}
 .tabs button{padding:.6rem 1.2rem;border-radius:9999px;background:var(--surface);color:#111;font-weight:500;font-size:.9rem}
 .tabs button.on{background:var(--ink);color:#fff}
-.narrow{max-width:30rem;margin-inline:auto}
 input[type=password],input[type=text]{width:100%;padding:.8rem 1rem;border:1px solid transparent;border-radius:.875rem;background:var(--surface);font:inherit;font-size:.95rem;color:#111}
 input:focus{outline:none;border-color:var(--accent);background:#fff}
 .show{display:flex;align-items:center;gap:.4rem;margin-top:.6rem;font-size:.85rem;color:rgba(17,17,17,.7)}
 .show input{width:auto;accent-color:var(--accent)}
+footer{margin-top:2rem}
 </style>
 </head>
 <body>
-<section class="hero" style="padding-top:3rem">
-  <div class="shell">
-    <span class="eyebrow"><i></i>Kadanuthala, SPSR Nellore, Andhra Pradesh</span>
-    <h1>RSR Engineering College</h1>
-    <p class="college">Ramireddy Subbarami Reddy Engineering College &middot; Hostel Management System</p>
-    <blockquote class="quote">&ldquo;Small steps taken every day will take you farther than big plans you never start.&rdquo;</blockquote>
+<div class="shell">
+  <div class="top">
+    <img src="logo.png" alt="RSR logo" onerror="this.style.display='none'">
+    <div><b>RSR Engineering College</b><small>Kadanuthala, SPSR Nellore, Andhra Pradesh</small></div>
   </div>
-  <div class="mark">RSR</div>
-</section>
+  <img class="banner" src="college.jpg" alt="RSR Engineering College campus" onerror="this.style.display='none'">
+  <h1 class="title">Hostel Management System</h1>
+  <blockquote class="q" id="quote"></blockquote>
 
-<main><div class="shell">
   <div class="card narrow">
     <h2>Sign in as</h2>
     <div class="tabs">
@@ -48,31 +54,39 @@ input:focus{outline:none;border-color:var(--accent);background:#fff}
       <div id="msg"></div>
     </form>
   </div>
-</div></main>
-
+</div>
 <footer><b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System</footer>
 
 <script>
 const $ = id => document.getElementById(id);
-const HOME = { warden: 'records.html', security: 'gate.html', ao: 'reports.html', student: 'me.html' };
+const HOME = { ao: 'people.html', warden: 'records.html', security: 'gate.html', student: 'me.html' };
 const HINT = {
-  student: 'Your username is your Hostel ID. Your first password comes from the warden.',
-  warden: 'Use the warden username and password.',
-  ao: 'Use the AO username the warden created for you.',
-  security: 'Use the security username the warden created for you.'
+  student: 'Your username is your Hostel ID. Your first password is your date of birth (ddmmyyyy). You must change it after signing in.',
+  warden: 'Your username and first password were given to you by the AO. You must change the password after signing in.',
+  ao: 'Use the AO username and password.',
+  security: 'Your username and first password were given to you by the AO. You must change the password after signing in.'
 };
+const QUOTES = [
+  'Small steps taken every day will take you farther than big plans you never start.',
+  'Your hostel room is where your future gets built, one focused hour at a time.',
+  'Discipline today is the freedom you will thank yourself for tomorrow.',
+  'Every great engineer started as a beginner who refused to quit.',
+  "Don't wait to feel ready. Start, and readiness will follow.",
+  'Your degree opens the door. Your skills and habits decide how far you walk through it.',
+  'Be the student who builds things, not the one who only waits for results.'
+];
+$('quote').textContent = '\u201C' + QUOTES[Math.floor(Date.now() / 86400000) % QUOTES.length] + '\u201D';
+
 let role = localStorage.getItem('lastRole');
 if (!HINT[role]) role = 'student';
+if (localStorage.getItem('token') && HOME[localStorage.getItem('role')]) location.replace(HOME[localStorage.getItem('role')]);
 
-function pick(r) {
-  role = r;
-  localStorage.setItem('lastRole', r);
-  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
-  $('hint').textContent = HINT[r];
-  say('', '');
-}
 function say(text, cls) { $('msg').className = cls; $('msg').textContent = text; }
-
+function pick(r) {
+  role = r; localStorage.setItem('lastRole', r);
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.r === r));
+  $('hint').textContent = HINT[r]; say('', '');
+}
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => pick(b.dataset.r));
 $('show').onchange = () => { $('p').type = $('show').checked ? 'text' : 'password'; };
 pick(role);
@@ -81,26 +95,17 @@ $('f').onsubmit = async e => {
   e.preventDefault();
   const u = $('u').value.trim(), p = $('p').value;
   if (!u || !p) { say('Enter your username and password', 'bad'); return; }
-  $('btn').disabled = true;
-  say('Signing in...', '');
+  $('btn').disabled = true; say('Signing in...', '');
   const slow = setTimeout(() => say('Waking up the server. This can take up to a minute...', ''), 4000);
   try {
-    const r = await fetch('/api/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role, username: u, password: p })
-    });
+    const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, username: u, password: p }) });
     clearTimeout(slow);
-    let d = {};
-    try { d = await r.json(); } catch (x) {}
+    let d = {}; try { d = await r.json(); } catch (x) {}
     if (!r.ok) { say(d.error || 'Server problem (' + r.status + '). Wait a minute and try again.', 'bad'); $('btn').disabled = false; return; }
-    localStorage.setItem('token', d.token);
-    localStorage.setItem('role', d.role);
-    localStorage.setItem('username', d.username);
+    localStorage.setItem('token', d.token); localStorage.setItem('role', d.role); localStorage.setItem('username', d.username);
     location.href = d.must_change ? 'account.html' : HOME[d.role];
   } catch (err) {
-    clearTimeout(slow);
-    say('Cannot reach the server. Wait a minute and try again.', 'bad');
-    $('btn').disabled = false;
+    clearTimeout(slow); say('Cannot reach the server. Wait a minute and try again.', 'bad'); $('btn').disabled = false;
   }
 };
 </script>

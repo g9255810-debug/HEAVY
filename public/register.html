@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<title>Register - RSR Hostel</title>
+</head>
+<body>
+<div id="top" data-label="Registration"></div>
+<main><div class="shell">
+
+  <div class="tabs">
+    <button type="button" id="tab-s" class="on">Student</button>
+    <button type="button" id="tab-t" style="display:none">Warden / Security</button>
+  </div>
+
+  <div class="resbox" id="result" style="display:none"></div>
+
+  <!-- STUDENT -->
+  <div class="card" id="panel-s">
+    <h2>Student registration</h2>
+    <p class="hint">One form creates the record, the parent contact, the face and the student's login.</p>
+    <form id="sf">
+      <div class="row">
+        <div><label>Hostel ID *</label><input type="text" id="s_id" placeholder="H101"></div>
+        <div><label>Student name *</label><input type="text" id="s_name"></div>
+      </div>
+      <div class="row">
+        <div><label>Room number *</label><input type="number" id="s_room" min="1"></div>
+        <div><label>Room type *</label><select id="s_type"><option value="">-- Select --</option><option>Single</option><option>Double</option><option>Triple</option><option>Four-sharing</option></select></div>
+      </div>
+      <label>Gender *</label>
+      <div class="opts"><label><input type="radio" name="s_gender" value="Male"> Male</label><label><input type="radio" name="s_gender" value="Female"> Female</label></div>
+      <label>Hostel facilities (the fee updates as you tick)</label>
+      <div class="opts" id="s_fac"><label><input type="checkbox" value="Wi-Fi"> Wi-Fi</label><label><input type="checkbox" value="Laundry"> Laundry</label><label><input type="checkbox" value="Mess"> Mess</label><label><input type="checkbox" value="Gym"> Gym</label><label><input type="checkbox" value="Hot water"> Hot water</label></div>
+      <div class="row">
+        <div><label>Joining date *</label><input type="date" id="s_join"></div>
+        <div><label>Leaving date</label><input type="date" id="s_leave"></div>
+        <div><label>Hostel fee (&#8377;) &middot; automatic</label><input type="number" id="s_fee" readonly placeholder="Auto"></div>
+      </div>
+      <div id="bill"></div>
+      <div class="row">
+        <div><label>Date of birth * (first password)</label><input type="date" id="s_dob"></div>
+        <div><label>Student phone</label><input type="text" id="s_sphone" inputmode="numeric" placeholder="10 digits"></div>
+      </div>
+      <div class="row">
+        <div><label>Parent name</label><input type="text" id="s_pname"></div>
+        <div><label>Parent phone *</label><input type="text" id="s_pphone" inputmode="numeric" placeholder="10 digits"></div>
+      </div>
+      <label>Address</label><textarea id="s_addr" rows="2"></textarea>
+      <div class="face-slot" id="slot-s"></div>
+      <button class="btn" type="submit" id="sbtn">Save student</button>
+      <div id="smsg"></div>
+    </form>
+  </div>
+
+  <!-- STAFF (AO only) -->
+  <div class="card" id="panel-t" style="display:none">
+    <h2>Warden or security registration</h2>
+    <p class="hint">The username is made from the name. The first password is the phone number. They must change it at first sign in.</p>
+    <form id="tf">
+      <div class="row">
+        <div><label>Role *</label><select id="t_role"><option value="warden">Warden</option><option value="security">Security guard</option></select></div>
+        <div><label>Full name *</label><input type="text" id="t_name"></div>
+        <div><label>Phone number * (first password)</label><input type="text" id="t_phone" inputmode="numeric" placeholder="10 digits"></div>
+      </div>
+      <div class="face-slot" id="slot-t"></div>
+      <button class="btn" type="submit" id="tbtn">Save</button>
+      <div id="tmsg"></div>
+    </form>
+  </div>
+
+  <!-- shared face capture box (moves into the active form) -->
+  <div class="facebox" id="facebox">
+    <b>Face enrollment</b>
+    <p class="hint" id="camst">Not captured yet. Good light on the face, no strong light behind.</p>
+    <video id="video" class="vid" playsinline muted style="display:none"></video>
+    <button class="btn ghost" type="button" id="capture" style="margin-top:.8rem">Capture face (5 photos)</button>
+  </div>
+
+</div></main>
+<script src="common.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js"></script>
+<script src="face.js"></script>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $=id=>document.getElementById(id);
+const H={'Content-Type':'application/json'};
+let face=null,camBusy=false,tab='s';
+
+// ---- tabs ----
+if(localStorage.getItem('role')==='ao')$('tab-t').style.display='inline-block';
+function show(t){
+  tab=t;
+  $('panel-s').style.display=t==='s'?'block':'none';
+  $('panel-t').style.display=t==='t'?'block':'none';
+  $('tab-s').classList.toggle('on',t==='s');$('tab-t').classList.toggle('on',t==='t');
+  $('slot-'+t).appendChild($('facebox'));
+}
+$('tab-s').onclick=()=>show('s');$('tab-t').onclick=()=>show('t');show('s');
+
+// ---- fee preview ----
+let ft;
+function preview(){clearTimeout(ft);ft=setTimeout(async()=>{
+  const rt=$('s_type').value,jd=$('s_join').value;
+  if(!rt||!jd){$('s_fee').value='';$('bill').innerHTML='<p class="hint">Choose a room type and joining date to see the fee.</p>';return}
+  const fac=[...document.querySelectorAll('#s_fac input:checked')].map(c=>c.value).join(',');
+  const r=await fetch('/api/fee?room_type='+encodeURIComponent(rt)+'&facilities='+encodeURIComponent(fac)+'&joining_date='+jd+'&leaving_date='+$('s_leave').value);
+  if(!r.ok)return;
+  const d=await r.json();
+  $('s_fee').value=d.total;
+  $('bill').innerHTML='<div class="bill"><div class="bill-h">Fee breakdown &middot; '+d.months+' month'+(d.months>1?'s':'')+(d.open?' (no leaving date set, billed for 1 month)':'')+'</div>'
+   +d.lines.map(l=>'<div class="bill-r"><span>'+esc(l.label)+'<small>&#8377;'+l.rate+'/month</small></span><b>&#8377;'+l.amount.toLocaleString('en-IN')+'</b></div>').join('')
+   +'<div class="bill-r total"><span>Total</span><b>&#8377;'+d.total.toLocaleString('en-IN')+'</b></div></div>';
+},150)}
+['s_type','s_join','s_leave'].forEach(id=>$(id).addEventListener('change',preview));
+$('s_fac').addEventListener('change',preview);preview();
+
+// ---- face capture (5 clear photos, averaged) ----
+async function captureFace(){
+  if(camBusy)return;camBusy=true;face=null;
+  const st=t=>$('camst').textContent=t,v=$('video');
+  $('capture').disabled=true;v.style.display='block';
+  try{
+    st('Loading face models...');await loadFaceModels();
+    st('Starting camera...');await startCamera(v);
+    st('Look at the camera...');
+    const ds=[];
+    for(let i=0;i<60&&ds.length<5;i++){
+      const r=await readFaceFull(v);
+      if(r&&r.detection.score>0.7){ds.push(Array.from(r.descriptor));st('Captured '+ds.length+' of 5. Turn your head a little each time.');await sleep(600)}else await sleep(250);
+    }
+    stopCamera(v);v.style.display='none';
+    if(ds.length<5)st('No clear face found. Try again with better light.');
+    else{face=ds[0].map((_,i)=>ds.reduce((a,d)=>a+d[i],0)/ds.length);st('Face captured \u2714')}
+  }catch(err){stopCamera(v);v.style.display='none';st('Camera or model problem: '+err.message+'. Use localhost or HTTPS and allow the camera.')}
+  $('capture').disabled=false;camBusy=false;
+}
+$('capture').onclick=captureFace;
+function resetFace(){face=null;$('camst').textContent='Not captured yet. Good light on the face, no strong light behind.'}
+
+// ---- result card ----
+function showResult(title,d,extra){
+  const box=$('result');
+  box.innerHTML='<h2>'+esc(title)+'</h2><div class="info"><div><small>Username</small><b>'+esc(d.username)+'</b></div><div><small>First password</small><b>'+esc(d.first_password)+'</b></div>'
+    +(extra||'')+'<div><small>Face</small><b>'+(d.face?'Enrolled':'Not enrolled')+'</b></div></div>'
+    +'<p style="margin-top:1rem;color:rgba(255,255,255,.7)">Write this down and give it to them now. They must change the password when they first sign in.</p>';
+  box.style.display='block';window.scrollTo({top:0,behavior:'smooth'});
+}
+const say=(id,t,c)=>{$(id).className=c||'';$(id).textContent=t};
+
+// ---- save student ----
+$('sf').onsubmit=async e=>{
+  e.preventDefault();
+  if(!face&&!confirm('No face captured. Save without a face? You can enroll it later on the Enroll page.'))return;
+  const g=document.querySelector('[name=s_gender]:checked');
+  const body={hostel_id:$('s_id').value,student_name:$('s_name').value,room_number:$('s_room').value,room_type:$('s_type').value,
+    gender:g?g.value:'',facilities:[...document.querySelectorAll('#s_fac input:checked')].map(c=>c.value),
+    joining_date:$('s_join').value,leaving_date:$('s_leave').value,address:$('s_addr').value,dob:$('s_dob').value,
+    student_phone:$('s_sphone').value,parent_name:$('s_pname').value,parent_phone:$('s_pphone').value,face};
+  $('sbtn').disabled=true;say('smsg','Saving...');
+  try{
+    const r=await fetch('/api/register/student',{method:'POST',headers:H,body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok){say('smsg',d.error,'bad');return}
+    say('smsg','Saved \u2714','ok');
+    showResult('Student registered',d,'<div><small>Monthly fee</small><b>\u20B9'+Number(d.fee).toLocaleString('en-IN')+'</b></div>');
+    $('sf').reset();resetFace();preview();
+  }catch(err){say('smsg','Cannot reach the server. Try again.','bad')}
+  finally{$('sbtn').disabled=false}
+};
+
+// ---- save staff ----
+$('tf').onsubmit=async e=>{
+  e.preventDefault();
+  if(!face&&!confirm('No face captured. Save without a face? Their attendance by face needs it.'))return;
+  $('tbtn').disabled=true;say('tmsg','Saving...');
+  try{
+    const r=await fetch('/api/register/staff',{method:'POST',headers:H,body:JSON.stringify({role:$('t_role').value,name:$('t_name').value,phone:$('t_phone').value,face})});
+    const d=await r.json();
+    if(!r.ok){say('tmsg',d.error,'bad');return}
+    say('tmsg','Saved \u2714','ok');
+    showResult(($('t_role').value==='warden'?'Warden':'Security guard')+' registered',d,'');
+    $('tf').reset();resetFace();
+  }catch(err){say('tmsg','Cannot reach the server. Try again.','bad')}
+  finally{$('tbtn').disabled=false}
+};
+</script>
+</body>
+</html>
