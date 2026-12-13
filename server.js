@@ -27,7 +27,10 @@ CREATE TABLE IF NOT EXISTS attendance (
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-require('./register')(app,db,broadcast);
+
+// Login, roles and the lock on every /api route (must come before the routes below)
+require('./auth')(app, db);
+require('./register')(app, db, broadcast);
 
 // ---------- Live updates (Server-Sent Events) ----------
 const clients = new Set();
@@ -136,10 +139,9 @@ app.post('/api/attendance/all', (req, res) => {
   broadcast('attendance', { date });
   res.json({ ok: true, marked: rows.length });
 });
-require('./stage2')(app,db,broadcast);
+
+require('./extra')(app, db, broadcast);
+require('./stage2')(app, db, broadcast);
+
 const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`RSR Hostel running on port ${PORT}`);
-});
-
+app.listen(PORT, () => console.log('RSR Hostel running on port ' + PORT));
