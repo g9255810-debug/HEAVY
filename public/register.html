@@ -152,6 +152,17 @@ function showResult(title,d,extra){
 const say=(id,t,c)=>{$(id).className=c||'';$(id).textContent=t};
 
 // ---- save student ----
+// ---- send a JSON request and always return something readable ----
+async function postJson(url,body){
+  let r;
+  try{r=await fetch(url,{method:'POST',headers:H,body:JSON.stringify(body)})}
+  catch(e){return {ok:false,status:0,data:{error:'Cannot reach the server (network). Wait a minute and try again.'}}}
+  const text=await r.text();let data={};
+  try{data=JSON.parse(text)}catch(e){data={error:'Server answered with status '+r.status+': '+text.replace(/<[^>]*>/g,' ').trim().slice(0,150)}}
+  return {ok:r.ok,status:r.status,data};
+}
+
+// ---- save student ----
 $('sf').onsubmit=async e=>{
   e.preventDefault();
   if(!face&&!confirm('No face captured. Save without a face? You can enroll it later on the Enroll page.'))return;
@@ -161,15 +172,14 @@ $('sf').onsubmit=async e=>{
     joining_date:$('s_join').value,leaving_date:$('s_leave').value,address:$('s_addr').value,dob:$('s_dob').value,
     student_phone:$('s_sphone').value,parent_name:$('s_pname').value,parent_phone:$('s_pphone').value,face};
   $('sbtn').disabled=true;say('smsg','Saving...');
+  const res=await postJson('/api/register/student',body);
+  $('sbtn').disabled=false;
+  if(!res.ok){say('smsg',res.data.error||'Could not save (status '+res.status+')','bad');return}
+  say('smsg','Saved \u2714','ok');
   try{
-    const r=await fetch('/api/register/student',{method:'POST',headers:H,body:JSON.stringify(body)});
-    const d=await r.json();
-    if(!r.ok){say('smsg',d.error,'bad');return}
-    say('smsg','Saved \u2714','ok');
-    showResult('Student registered',d,'<div><small>Monthly fee</small><b>\u20B9'+Number(d.fee).toLocaleString('en-IN')+'</b></div>');
+    showResult('Student registered',res.data,'<div><small>Monthly fee</small><b>\u20B9'+Number(res.data.fee).toLocaleString('en-IN')+'</b></div>');
     $('sf').reset();resetFace();preview();
-  }catch(err){say('smsg','Cannot reach the server. Try again.','bad')}
-  finally{$('sbtn').disabled=false}
+  }catch(err){say('smsg','Saved, but the page had a display problem: '+err.message,'bad')}
 };
 
 // ---- save staff ----
@@ -177,15 +187,14 @@ $('tf').onsubmit=async e=>{
   e.preventDefault();
   if(!face&&!confirm('No face captured. Save without a face? Their attendance by face needs it.'))return;
   $('tbtn').disabled=true;say('tmsg','Saving...');
+  const res=await postJson('/api/register/staff',{role:$('t_role').value,name:$('t_name').value,phone:$('t_phone').value,face});
+  $('tbtn').disabled=false;
+  if(!res.ok){say('tmsg',res.data.error||'Could not save (status '+res.status+')','bad');return}
+  say('tmsg','Saved \u2714','ok');
   try{
-    const r=await fetch('/api/register/staff',{method:'POST',headers:H,body:JSON.stringify({role:$('t_role').value,name:$('t_name').value,phone:$('t_phone').value,face})});
-    const d=await r.json();
-    if(!r.ok){say('tmsg',d.error,'bad');return}
-    say('tmsg','Saved \u2714','ok');
-    showResult(($('t_role').value==='warden'?'Warden':'Security guard')+' registered',d,'');
+    showResult(($('t_role').value==='warden'?'Warden':'Security guard')+' registered',res.data,'');
     $('tf').reset();resetFace();
-  }catch(err){say('tmsg','Cannot reach the server. Try again.','bad')}
-  finally{$('tbtn').disabled=false}
+  }catch(err){say('tmsg','Saved, but the page had a display problem: '+err.message,'bad')}
 };
 </script>
 </body>

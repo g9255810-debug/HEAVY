@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS attendance (
 );`);
 
 const app = express();
-app.use(express.json());
+app.use(express.json({limit: '1mb'}));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Login, roles and the lock on every /api route (must come before the routes below)
@@ -142,6 +142,14 @@ app.post('/api/attendance/all', (req, res) => {
 
 require('./extra')(app, db, broadcast);
 require('./stage2')(app, db, broadcast);
+// Any error becomes a readable JSON message instead of an HTML page, and the server keeps running
+app.use((err, req, res, next) => {
+  console.error('Request error:', err);
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({ error: err.status === 413 ? 'Request too large' : 'Server error: ' + err.message });
+});
+process.on('uncaughtException', e => console.error('Uncaught exception:', e));
+process.on('unhandledRejection', e => console.error('Unhandled rejection:', e));
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log('RSR Hostel running on port ' + PORT));
