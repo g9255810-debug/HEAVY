@@ -1,5 +1,5 @@
 // common.js - shared by every page: loader, clock, daily quote, top bar, live updates, login guard and role menus
-const SPARK = '<svg viewBox="0 0 48 48" fill="currentColor"><path d="M24 2c2.2 13.8 7.9 19.6 22 22-14.1 2.4-19.8 8.2-22 22-2.2-13.8-7.9-19.6-22-22 14.1-2.4 19.8-8.2 22-22Z"/></svg>';
+const COLLEGE_LOGO = '<img src="images/college-logo.jpg" alt="" class="brand-mark-image">';
 const QUOTES = [
   'Small steps taken every day will take you farther than big plans you never start.',
   'Your hostel room is where your future gets built, one focused hour at a time.',
@@ -10,7 +10,7 @@ const QUOTES = [
   'Be the student who builds things, not the one who only waits for results.'
 ];
 const dailyQuote = () => '\u201C' + QUOTES[Math.floor(Date.now() / 86400000) % QUOTES.length] + '\u201D';
-document.querySelectorAll('.spark').forEach(e => e.innerHTML = SPARK);
+document.querySelectorAll('.brand-mark').forEach(e => e.innerHTML = COLLEGE_LOGO);
 const reveal = () => document.body.classList.add('go');
 
 // ---- Loading counter (plays once per visit, only on pages that have the loader) ----
@@ -69,12 +69,12 @@ function live(cb) {
   // shared top bar for pages that have <div id="top" data-label="...">
   const t = document.getElementById('top');
   if (t) {
-    t.outerHTML = '<header><div class="shell"><a class="logo" href="' + (HOME[ROLE] || 'login.html') + '"><span class="spark"></span>RSR Hostel</a><nav></nav></div></header>' +
+    t.outerHTML = '<header><div class="shell"><a class="logo" href="' + (HOME[ROLE] || 'login.html') + '"><span class="brand-mark"></span>RSR Hostel</a><nav></nav></div></header>' +
       '<section class="hero"><div class="shell"><div class="rv"><span class="eyebrow"><i></i>Kadanuthala, SPSR Nellore, Andhra Pradesh &middot; ' + t.dataset.label + '</span></div>' +
       '<h1 class="rv">RSR Engineering College</h1><p class="college rv">Ramireddy Subbarami Reddy Engineering College &middot; Hostel Management System</p>' +
       '<blockquote class="quote rv" id="quote"></blockquote></div><div class="mark">RSR</div></section>';
     document.getElementById('quote').textContent = dailyQuote();
-    document.querySelectorAll('.spark').forEach(e => e.innerHTML = SPARK);
+    document.querySelectorAll('.brand-mark').forEach(e => e.innerHTML = COLLEGE_LOGO);
     const f = document.createElement('footer');
     f.innerHTML = '<b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System';
     document.body.appendChild(f);
