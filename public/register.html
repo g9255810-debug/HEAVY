@@ -146,7 +146,7 @@ function showResult(title,d,extra){
   const box=$('result');
   box.innerHTML='<h2>'+esc(title)+'</h2><div class="info"><div><small>Username</small><b>'+esc(d.username)+'</b></div><div><small>First password</small><b>'+esc(d.first_password)+'</b></div>'
     +(extra||'')+'<div><small>Face</small><b>'+(d.face?'Enrolled':'Not enrolled')+'</b></div></div>'
-    +'<p style="margin-top:1rem;color:rgba(255,255,255,.7)">Write this down and give it to them now. They must change the password when they first sign in.</p>';
+    +'<p style="margin-top:1rem;color:var(--cream)">Write this down and give it to them now. They must change the password when they first sign in.</p>';
   box.style.display='block';window.scrollTo({top:0,behavior:'smooth'});
 }
 const say=(id,t,c)=>{$(id).className=c||'';$(id).textContent=t};

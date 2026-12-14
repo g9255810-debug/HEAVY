@@ -4,7 +4,7 @@ let modelsReady = false, faceBackendName = '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const faceBackend = () => faceBackendName || 'not started';
 
-// A small grey line under the camera that shows what the detector is doing (red when something is wrong)
+// A small line under the camera that shows what the detector is doing (bold when something is wrong)
 function faceDebug(video, text, bad) {
   const holder = video.parentElement;
   let el = holder.querySelector('.facedbg');
@@ -13,7 +13,8 @@ function faceDebug(video, text, bad) {
     el.style.cssText = 'font-size:.8rem;margin:.3rem 0;word-break:break-word';
     video.insertAdjacentElement('afterend', el);
   }
-  el.style.color = bad ? '#c62828' : '#8d8d8d';
+  el.style.color = 'var(--cream)';
+  el.style.fontWeight = bad ? '600' : '400';
   el.textContent = text;
 }
 
