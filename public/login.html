@@ -7,11 +7,23 @@
 <link rel="stylesheet" href="style.css">
 <title>Sign in - RSR Hostel</title>
 <style>
+.login-shell{max-width:72rem}
 .top{display:flex;align-items:center;gap:1rem;padding:1.25rem 0}
-.top img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#fff;border:1px solid var(--line)}
+.top img{width:72px;height:72px;flex:none;border-radius:50%;object-fit:contain;background:#fff;border:1px solid var(--line)}
 .top b{display:block;font-size:1.1rem;font-weight:600}
 .top small{color:var(--muted)}
-.banner{width:100%;height:clamp(150px,30vw,300px);object-fit:cover;border-radius:1.25rem;display:block}
+.campus-slideshow{position:relative;isolation:isolate;width:100%;height:clamp(220px,38vw,420px);overflow:hidden;border-radius:1.25rem;background:#28231f}
+.slides{position:absolute;inset:0}
+.slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .7s ease}
+.slide.active{opacity:1}
+.slide:nth-child(3){object-position:center 56%}
+.slide-arrow{position:absolute;z-index:2;top:50%;display:grid;place-items:center;width:2.5rem;height:2.5rem;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:rgba(10,10,10,.4);color:#fff;font-size:1.5rem;line-height:1;transform:translateY(-50%);transition:background .2s}
+.slide-arrow:hover{background:rgba(10,10,10,.75)}
+.slide-arrow.prev{left:1rem}
+.slide-arrow.next{right:1rem}
+.slide-dots{position:absolute;z-index:2;inset-inline:0;bottom:0;display:flex;justify-content:center;gap:.55rem;padding:1.5rem .75rem .9rem;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.slide-dot{width:.65rem;height:.65rem;padding:0;border:1px solid #fff;border-radius:50%;background:rgba(255,255,255,.45);transition:transform .2s,background .2s}
+.slide-dot[aria-pressed=true]{background:#fff;transform:scale(1.2)}
 .title{font-size:clamp(1.8rem,5vw,2.8rem);font-weight:600;letter-spacing:-.02em;margin:1.5rem 0 .5rem}
 .q{padding-left:1rem;border-left:3px solid var(--accent);font-size:1.05rem;font-weight:500;line-height:1.4;max-width:46ch;margin-bottom:1.5rem}
 .narrow{max-width:30rem;margin-inline:auto}
@@ -23,15 +35,39 @@ input:focus{outline:none;border-color:var(--accent);background:#fff}
 .show{display:flex;align-items:center;gap:.4rem;margin-top:.6rem;font-size:.85rem;color:rgba(17,17,17,.7)}
 .show input{width:auto;accent-color:var(--accent)}
 footer{margin-top:2rem}
+@media(max-width:600px){
+  .login-shell{padding-inline:1rem}
+  .top{padding:1rem 0}
+  .top img{width:60px;height:60px}
+  .campus-slideshow{height:clamp(210px,58vw,300px);border-radius:1rem}
+  .slide-arrow{width:2.2rem;height:2.2rem}
+  .slide-arrow.prev{left:.65rem}
+  .slide-arrow.next{right:.65rem}
+  .title{margin-top:1.2rem}
+}
+@media(prefers-reduced-motion:reduce){.slide,.slide-dot,.slide-arrow{transition:none}}
 </style>
 </head>
 <body>
-<div class="shell">
+<div class="shell login-shell">
   <div class="top">
-    <img src="logo.png" alt="RSR logo" onerror="this.style.display='none'">
+    <img src="images/college-logo.jpg" alt="RSR Engineering College logo">
     <div><b>RSR Engineering College</b><small>Kadanuthala, SPSR Nellore, Andhra Pradesh</small></div>
   </div>
-  <img class="banner" src="college.jpg" alt="RSR Engineering College campus" onerror="this.style.display='none'">
+  <section class="campus-slideshow" id="campus-slideshow" aria-label="RSR Engineering College photos">
+    <div class="slides">
+      <img class="slide active" src="images/computer-laboratory.jpg" alt="Computer laboratory at RSR Engineering College">
+      <img class="slide" src="images/workshop-laboratory.jpg" alt="Students working in a college workshop">
+      <img class="slide" src="images/campus-aerial.jpg" alt="Aerial view of the RSR Engineering College campus">
+    </div>
+    <button class="slide-arrow prev" type="button" aria-label="Previous photo">&larr;</button>
+    <button class="slide-arrow next" type="button" aria-label="Next photo">&rarr;</button>
+    <div class="slide-dots" role="group" aria-label="Choose a campus photo">
+      <button class="slide-dot" type="button" aria-label="Show photo 1 of 3" aria-pressed="true"></button>
+      <button class="slide-dot" type="button" aria-label="Show photo 2 of 3" aria-pressed="false"></button>
+      <button class="slide-dot" type="button" aria-label="Show photo 3 of 3" aria-pressed="false"></button>
+    </div>
+  </section>
   <h1 class="title">Hostel Management System</h1>
   <blockquote class="q" id="quote"></blockquote>
 
@@ -58,6 +94,42 @@ footer{margin-top:2rem}
 <footer><b>RSR Engineering College</b> &middot; Kadanuthala, SPSR Nellore &middot; Hostel Management System</footer>
 
 <script>
+const slides = Array.from(document.querySelectorAll('.slide'));
+const slideDots = Array.from(document.querySelectorAll('.slide-dot'));
+let currentSlide = 0;
+let slideshowTimer;
+function showSlide(index) {
+  currentSlide = (index + slides.length) % slides.length;
+  slides.forEach((slide, i) => {
+    slide.classList.toggle('active', i === currentSlide);
+    slide.setAttribute('aria-hidden', String(i !== currentSlide));
+    slideDots[i].setAttribute('aria-pressed', String(i === currentSlide));
+  });
+}
+function stopSlideshow() {
+  clearInterval(slideshowTimer);
+}
+function startSlideshow() {
+  stopSlideshow();
+  if (!document.hidden) slideshowTimer = setInterval(() => showSlide(currentSlide + 1), 4000);
+}
+slideDots.forEach((dot, i) => dot.addEventListener('click', () => {
+  showSlide(i);
+  startSlideshow();
+}));
+document.querySelector('.slide-arrow.prev').addEventListener('click', () => {
+  showSlide(currentSlide - 1);
+  startSlideshow();
+});
+document.querySelector('.slide-arrow.next').addEventListener('click', () => {
+  showSlide(currentSlide + 1);
+  startSlideshow();
+});
+document.addEventListener('visibilitychange', startSlideshow);
+window.addEventListener('pagehide', stopSlideshow, { once: true });
+showSlide(currentSlide);
+startSlideshow();
+
 const $ = id => document.getElementById(id);
 const HOME = { ao: 'people.html', warden: 'records.html', security: 'gate.html', student: 'me.html' };
 const HINT = {
