@@ -245,32 +245,32 @@ body.app .tabs button.on{background:#292929;color:#fff;border-color:#4a4a4a}
 body.app footer{background:#000;border-color:#303030;color:#aaa}
 body.app footer b{color:#f5f5f5}
 
-.leader-showcase{display:grid;grid-template-columns:minmax(220px,.8fr) minmax(0,1.35fr);align-items:center;gap:clamp(2rem,5vw,5rem);min-height:27rem;padding:clamp(1.25rem,3vw,2.5rem);background:#060606;border:1px solid #252525;border-radius:1rem}
+.leader-showcase{display:grid;grid-template-columns:minmax(4.5rem,5.25rem) minmax(0,1fr);align-items:center;gap:.85rem;height:151px;min-height:151px;padding:.45rem .7rem;background:#060606;border:1px solid #252525;border-radius:1rem}
 .leader-visual{min-width:0}
-.leader-photo-frame{position:relative;width:100%;max-width:22rem;margin-inline:auto;aspect-ratio:4/5;overflow:hidden;border:1px solid #303030;border-radius:.75rem;background:#0b0b0b}
+.leader-photo-frame{position:relative;width:100%;max-width:4.5rem;margin-inline:auto;aspect-ratio:4/5;overflow:hidden;border:1px solid #303030;border-radius:.75rem;background:#0b0b0b}
 .leader-photo-fallback,.leader-photo{position:absolute;inset:0;width:100%;height:100%}
 .leader-photo-fallback{display:grid;place-items:center;opacity:0;transition:opacity .25s ease}
 .leader-photo-fallback span{position:relative;width:100%;height:100%}
 .leader-photo-fallback span:before,.leader-photo-fallback span:after{position:absolute;left:50%;display:block;background:#555;content:"";transform:translateX(-50%)}
-.leader-photo-fallback span:before{top:26%;width:4.5rem;height:4.5rem;border-radius:50%}
+.leader-photo-fallback span:before{top:26%;width:2.2rem;height:2.2rem;border-radius:50%}
 .leader-photo-fallback span:after{bottom:0;width:78%;height:42%;border-radius:50% 50% 0 0}
 .leader-photo-frame.has-fallback .leader-photo-fallback{opacity:1}
 .leader-photo{object-fit:cover;object-position:center 35%;opacity:0}
 .leader-photo.is-active{opacity:1}
-.leader-photo-credit{display:block;width:max-content;max-width:100%;margin:.65rem auto 0;color:#888;font-size:.7rem;letter-spacing:.025em}
+.leader-photo-credit{display:block;width:max-content;max-width:100%;margin:.2rem auto 0;color:#888;font-size:.58rem;line-height:1.1;letter-spacing:.025em;text-align:center}
 .leader-photo-credit:hover,.leader-source:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
-.leader-copy{display:flex;min-width:0;min-height:22rem;flex-direction:column;justify-content:center;align-items:flex-start}
-.leader-kicker{color:#999;font-size:.72rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
+.leader-copy{display:grid;min-width:0;min-height:0;height:100%;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto auto;align-items:center;column-gap:.5rem;row-gap:.1rem}
+.leader-kicker{grid-column:1/-1;color:#999;font-size:.58rem;font-weight:600;line-height:1.1;letter-spacing:.1em;text-transform:uppercase}
 .leader-context{color:#777;letter-spacing:.08em}
-.leader-quote{max-width:24ch;margin:1.25rem 0 1.6rem;color:#f5f5f5;font-family:Georgia,'Times New Roman',serif;font-size:clamp(2rem,4vw,3.5rem);font-weight:600;line-height:1.12;letter-spacing:-.035em}
-.leader-byline{border-left:1px solid #555;padding-left:1rem}
-.leader-name{margin:0;color:#f5f5f5;font-family:'Onest',sans-serif;font-size:1.2rem;font-weight:600;letter-spacing:.01em}
-.leader-role{margin-top:.25rem;color:#999;font-size:.85rem}
-.leader-source{display:inline-block;margin:1rem 0 0 1rem;color:#aaa;font-size:.78rem}
-.leader-controls{display:flex;align-items:center;gap:.8rem;margin:1.5rem 0 0 1rem}
-.leader-controls button{display:grid;width:2.5rem;height:2.5rem;place-items:center;border:1px solid #414141;border-radius:50%;background:#080808;color:#f5f5f5;font-size:1.1rem;transition:background .2s,border-color .2s}
+.leader-quote{grid-column:1/-1;max-width:none;margin:.15rem 0;color:#f5f5f5;font-family:Georgia,'Times New Roman',serif;font-size:clamp(.9rem,1.65vw,1.3rem);font-weight:600;line-height:1.1;letter-spacing:-.025em}
+.leader-byline{grid-column:1;border-left:1px solid #555;padding-left:.5rem}
+.leader-name{margin:0;color:#f5f5f5;font-family:'Onest',sans-serif;font-size:.85rem;font-weight:600;line-height:1.1;letter-spacing:.01em}
+.leader-role{margin-top:.1rem;color:#999;font-size:.65rem;line-height:1.1}
+.leader-source{grid-column:1;display:inline-block;margin:.1rem 0 0 .5rem;color:#aaa;font-size:.62rem;line-height:1.1}
+.leader-controls{grid-column:2;grid-row:3/ span 2;display:flex;align-items:center;gap:.35rem;margin:0}
+.leader-controls button{display:grid;width:1.85rem;height:1.85rem;place-items:center;border:1px solid #414141;border-radius:50%;background:#080808;color:#f5f5f5;font-size:.9rem;transition:background .2s,border-color .2s}
 .leader-controls button:hover{background:#1b1b1b;border-color:#777}
-.leader-count{min-width:3.5rem;color:#999;font-size:.72rem;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-align:center}
+.leader-count{min-width:2.4rem;color:#999;font-size:.62rem;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-align:center}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 .leader-photo.is-entering[data-transition="slide"]{animation:leader-photo-slide-in .75s cubic-bezier(.2,.7,.2,1) both}
@@ -299,12 +299,17 @@ body.app footer b{color:#f5f5f5}
 @media(max-width:760px){
   body.app .hero{padding:1.25rem 0 1.5rem}
   body.app .hero .shell{width:calc(100% - 2rem)}
-  .leader-showcase{grid-template-columns:1fr;gap:1.5rem;min-height:0;padding:1.1rem}
-  .leader-photo-frame{max-width:13rem}
-  .leader-copy{min-height:0}
-  .leader-quote{margin:.85rem 0 1.15rem;font-size:clamp(1.8rem,8vw,2.5rem)}
-  .leader-source{margin-top:.8rem}
-  .leader-controls{margin-top:1.2rem}
+  .leader-showcase{grid-template-columns:3.2rem minmax(0,1fr);gap:.55rem;padding:.35rem .5rem}
+  .leader-photo-frame{max-width:3.2rem}
+  .leader-kicker{font-size:.5rem;letter-spacing:.07em}
+  .leader-context{letter-spacing:.04em}
+  .leader-quote{font-size:clamp(.72rem,2.4vw,.88rem);line-height:1.08}
+  .leader-name{font-size:.74rem}
+  .leader-role{font-size:.59rem}
+  .leader-source{font-size:.55rem}
+  .leader-controls{gap:.2rem}
+  .leader-controls button{width:1.75rem;height:1.75rem}
+  .leader-count{min-width:2rem;font-size:.56rem}
 }
 @media(prefers-reduced-motion:reduce){
   .leader-photo,.leader-photo-fallback,.leader-controls button{transition:none}
