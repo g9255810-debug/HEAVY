@@ -7,6 +7,37 @@
 <link rel="stylesheet" href="style.css">
 <title>Sign in - RSR Hostel</title>
 <style>
+body.login-page{
+  --obsidian:#050505;
+  --onyx:#101010;
+  --platinum:#f5f5f5;
+  --silver:#cbd1d1;
+  --champagne:#f13a00;
+  --bronze:#383838;
+  --soft-green:#cbd1d1;
+  --ink:#f5f5f5;
+  --muted:var(--silver);
+  --line:var(--bronze);
+  --surface:#101010;
+  --accent:var(--champagne);
+  --accent2:var(--silver);
+  --espresso:#050505;
+  --mocha:var(--onyx);
+  --taupe:var(--champagne);
+  --greige:var(--silver);
+  --cream:#101010;
+  background:#050505;
+  color:#f5f5f5;
+}
+.login-page .top img{background:#101010;border-color:#383838}
+.login-page .campus-slideshow{background:#050505}
+.login-page .slide-arrow{background:#cbd1d1;color:#050505;border-color:#f13a00}
+.login-page .slide-arrow:hover{background:#f13a00;color:#fff}
+.login-page .slide-dots{background:rgba(0,0,0,.72)}
+.login-page .card{border-color:#383838;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.login-page .btn:hover{background:#d93409;color:#fff;border-color:#d93409}
+.login-page footer{background:#080808;border-color:#383838;color:#cbd1d1}
+.login-page footer b{color:#f5f5f5}
 .login-shell{max-width:72rem}
 .top{display:flex;align-items:center;gap:1rem;padding:1.25rem 0}
 .top img{width:80px;height:80px;flex:none;border-radius:50%;object-fit:contain;background:var(--cream);border:1px solid var(--line)}
@@ -48,7 +79,7 @@ footer{margin-top:2rem}
 @media(prefers-reduced-motion:reduce){.slide,.slide-dot,.slide-arrow{transition:none}}
 </style>
 </head>
-<body>
+<body class="login-page">
 <div class="shell login-shell">
   <div class="top">
     <img src="images/college-logo.jpg" alt="RSR Engineering College logo">
