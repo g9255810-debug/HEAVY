@@ -253,15 +253,15 @@ function live(cb) {
   const ALL = ['ao', 'warden', 'security', 'student'], STAFF2 = ['warden', 'ao'];
   const PAGES = {
     'register.html': STAFF2, 'people.html': STAFF2, 'records.html': STAFF2, 'attendance.html': STAFF2, 'reports.html': STAFF2,
-    'safety.html': STAFF2, 'facecheck.html': STAFF2, 'enroll.html': STAFF2, 'index.html': STAFF2, 'users.html': ['ao'],
+    'facecheck.html': STAFF2, 'enroll.html': STAFF2, 'index.html': STAFF2, 'users.html': ['ao'],
     'leave-approval.html': STAFF2, 'gate.html': ['security', 'warden', 'ao'],
     'me.html': ['student'], 'leave.html': ['student'], 'account.html': ALL
   };
   const NAV = {
     ao: [['register.html', 'Register'], ['people.html', 'People'], ['records.html', 'Records'], ['attendance.html', 'Attendance'],
-      ['leave-approval.html', 'Leave approval'], ['gate.html', 'Gate'], ['reports.html', 'Reports'], ['safety.html', 'Safety'], ['account.html', 'Account']],
+      ['leave-approval.html', 'Leave approval'], ['gate.html', 'Gate'], ['reports.html', 'Reports'], ['account.html', 'Account']],
     warden: [['register.html', 'Add student'], ['attendance.html', 'Attendance'], ['leave-approval.html', 'Leave approval'], ['records.html', 'Records'],
-      ['reports.html', 'Reports'], ['safety.html', 'Safety'], ['gate.html', 'Gate'], ['people.html', 'People'], ['account.html', 'Account']],
+      ['reports.html', 'Reports'], ['gate.html', 'Gate'], ['people.html', 'People'], ['account.html', 'Account']],
     security: [['gate.html', 'Gate'], ['account.html', 'Account']],
     student: [['me.html', 'My room'], ['leave.html', 'Leave'], ['account.html', 'Account']]
   };
