@@ -1,4 +1,7 @@
 // stage2.js - face attendance (students and staff), leave approval with face, gate with face and photo
+const express = require('express');
+const twilio = require('twilio');
+
 module.exports = function (app, db, broadcast) {
   const FACE_MATCH = 0.55;   // a face closer than this counts as the same person (lower = stricter)
 
@@ -17,6 +20,9 @@ module.exports = function (app, db, broadcast) {
   CREATE TABLE IF NOT EXISTS leave_requests (
     id INTEGER PRIMARY KEY AUTOINCREMENT, hostel_id TEXT NOT NULL, from_date TEXT NOT NULL, to_date TEXT NOT NULL, reason TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT);
+  CREATE TABLE IF NOT EXISTS leave_parent_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, hostel_id TEXT NOT NULL, from_date TEXT NOT NULL, to_date TEXT NOT NULL, reason TEXT NOT NULL,
+    approved_by TEXT NOT NULL, request_id INTEGER, call_sid TEXT, status TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT);
   `);
   const addCol = (table, col, type) => {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
@@ -142,22 +148,211 @@ module.exports = function (app, db, broadcast) {
     res.json(db.prepare(`SELECT l.id, l.hostel_id, l.from_date, l.to_date, l.reason, l.approved_by, l.face_ok, l.created_at, h.student_name AS name, h.room_number AS room
       FROM leaves l JOIN hostel h ON h.hostel_id = l.hostel_id ORDER BY l.id DESC LIMIT 30`).all());
   });
-  app.post('/api/leave/approve', (req, res) => {
-    const { hostel_id, from_date, to_date, reason, descriptor, request_id } = req.body;
+
+  function publicBaseUrl() {
+    if (!process.env.PUBLIC_BASE_URL) throw new Error('Set PUBLIC_BASE_URL to the public HTTPS address of this app.');
+    let url;
+    try { url = new URL(process.env.PUBLIC_BASE_URL); }
+    catch (e) { throw new Error('PUBLIC_BASE_URL must be a valid HTTPS URL.'); }
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
+      throw new Error('PUBLIC_BASE_URL must be a public HTTPS URL without credentials, query, or fragment.');
+    return process.env.PUBLIC_BASE_URL.replace(/\/+$/, '');
+  }
+  function leaveCallConfig() {
+    const required = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER'];
+    const missing = required.filter(name => !process.env[name]);
+    if (missing.length) throw new Error('Parent approval calls are not configured. Set ' + required.join(', ') + ' and PUBLIC_BASE_URL.');
+    const from = process.env.TWILIO_FROM_NUMBER;
+    if (!/^\+[1-9]\d{7,14}$/.test(from)) throw new Error('TWILIO_FROM_NUMBER must be in E.164 format.');
+    return {
+      accountSid: process.env.TWILIO_ACCOUNT_SID,
+      authToken: process.env.TWILIO_AUTH_TOKEN,
+      from,
+      baseUrl: publicBaseUrl()
+    };
+  }
+  function validTwilioRequest(req) {
+    if (!process.env.TWILIO_AUTH_TOKEN) return false;
+    let url;
+    try { url = publicBaseUrl() + req.originalUrl; }
+    catch (e) { return false; }
+    return twilio.validateRequest(process.env.TWILIO_AUTH_TOKEN,
+      req.get('X-Twilio-Signature') || '', url, req.body || {});
+  }
+  function parentPhoneE164(phone) {
+    const raw = String(phone || '').trim().replace(/[\s().-]/g, '');
+    if (/^\d{10}$/.test(raw)) return '+91' + raw;
+    const normalized = raw.startsWith('+') ? raw : '+' + raw;
+    return /^\+[1-9]\d{7,14}$/.test(normalized) ? normalized : null;
+  }
+  function voiceResponse(message) {
+    const response = new twilio.twiml.VoiceResponse();
+    response.say({ language: 'en-IN' }, message);
+    response.hangup();
+    return response.toString();
+  }
+  function finalizeParentApprovedCall(callId) {
+    db.exec('BEGIN IMMEDIATE');
+    let finalized = false;
+    try {
+      const call = db.prepare('SELECT * FROM leave_parent_calls WHERE id=?').get(callId);
+      if (!call || call.status !== 'pending_parent') {
+        db.exec('ROLLBACK');
+        return false;
+      }
+      if (call.request_id) {
+        const updatedRequest = db.prepare(`UPDATE leave_requests SET status='approved', decided_by=?, decided_at=?
+          WHERE id=? AND hostel_id=? AND status='pending'`)
+          .run(call.approved_by, now(), call.request_id, call.hostel_id);
+        if (!updatedRequest.changes) {
+          db.prepare("UPDATE leave_parent_calls SET status='stale', decided_at=? WHERE id=?")
+            .run(now(), callId);
+          db.exec('COMMIT');
+          return false;
+        }
+      }
+      db.prepare(`INSERT INTO leaves (hostel_id, from_date, to_date, reason, created_at, approved_by, face_ok, request_id)
+        VALUES (?,?,?,?,?,?,1,?)`)
+        .run(call.hostel_id, call.from_date, call.to_date, call.reason, now(), call.approved_by, call.request_id);
+      const date = today();
+      if (call.from_date <= date && date <= call.to_date)
+        setAttendance(call.hostel_id, date, 'Leave', 'leave');
+      const updatedCall = db.prepare("UPDATE leave_parent_calls SET status='approved', decided_at=? WHERE id=? AND status='pending_parent'")
+        .run(now(), callId);
+      if (!updatedCall.changes) throw new Error('Parent call is no longer pending.');
+      db.exec('COMMIT');
+      finalized = true;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    if (finalized) {
+      broadcast('leave');
+      broadcast('attendance', { date: today() });
+    }
+    return finalized;
+  }
+
+  app.post('/api/leave/approve', async (req, res) => {
+    const { hostel_id, from_date, to_date, reason, descriptor } = req.body;
+    const request_id = req.body.request_id === undefined || req.body.request_id === null || req.body.request_id === ''
+      ? null : Number(req.body.request_id);
+    if (request_id !== null && (!Number.isSafeInteger(request_id) || request_id < 1))
+      return res.status(400).json({ error: 'Invalid leave request' });
     if (!okDate(from_date) || !okDate(to_date) || to_date < from_date) return res.status(400).json({ error: 'Check the leave dates' });
     if (String(reason || '').trim().length < 3) return res.status(400).json({ error: 'Enter the reason' });
     if (!validDesc(descriptor)) return res.status(400).json({ error: 'Scan the student face first' });
     const r = identify(descriptor);
     if (!r.match || r.match.kind !== 'student' || r.match.id !== hostel_id)
       return res.status(400).json({ error: 'The scanned face does not match this student' });
-    const by = staffName(req.user);
-    db.prepare('INSERT INTO leaves (hostel_id, from_date, to_date, reason, created_at, approved_by, face_ok, request_id) VALUES (?,?,?,?,?,?,1,?)')
-      .run(hostel_id, from_date, to_date, String(reason).trim(), now(), by, request_id || null);
-    if (request_id) db.prepare("UPDATE leave_requests SET status='approved', decided_by=?, decided_at=? WHERE id=? AND hostel_id=?").run(by, now(), request_id, hostel_id);
-    const t = today();
-    if (from_date <= t && t <= to_date) setAttendance(hostel_id, t, 'Leave', 'leave');      // removed from the present list
-    broadcast('leave'); broadcast('attendance', { date: t });
-    res.json({ ok: true, approved_by: by });
+    if (request_id) {
+      const request = db.prepare("SELECT status FROM leave_requests WHERE id=? AND hostel_id=?").get(request_id, hostel_id);
+      if (!request || request.status !== 'pending') return res.status(409).json({ error: 'This leave request is no longer pending.' });
+    }
+    const student = db.prepare(`SELECT e.parent_phone FROM hostel h
+      LEFT JOIN student_extra e ON e.hostel_id=h.hostel_id WHERE h.hostel_id=?`).get(hostel_id);
+    const parentPhone = parentPhoneE164(student && student.parent_phone);
+    if (!parentPhone) return res.status(400).json({ error: 'A valid parent phone number is required before leave approval.' });
+    let config;
+    try { config = leaveCallConfig(); }
+    catch (e) { return res.status(503).json({ error: e.message }); }
+
+    const existing = db.prepare(`SELECT id FROM leave_parent_calls
+      WHERE hostel_id=? AND from_date=? AND to_date=? AND request_id IS ? AND status='pending_parent'
+      ORDER BY id DESC LIMIT 1`).get(hostel_id, from_date, to_date, request_id);
+    if (existing) return res.status(202).json({ ok: true, status: 'pending_parent', call_id: existing.id });
+
+    const approvedBy = staffName(req.user);
+    const insert = db.prepare(`INSERT INTO leave_parent_calls
+      (hostel_id, from_date, to_date, reason, approved_by, request_id, status, created_at)
+      VALUES (?,?,?,?,?,?,'pending_parent',?)`)
+      .run(hostel_id, from_date, to_date, String(reason).trim(), approvedBy, request_id, now());
+    const callId = Number(insert.lastInsertRowid);
+    const responseUrl = config.baseUrl + '/api/twilio/leave-parent-calls/' + callId + '/response';
+    const statusUrl = config.baseUrl + '/api/twilio/leave-parent-calls/' + callId + '/status';
+    const voice = new twilio.twiml.VoiceResponse();
+    voice.gather({
+      input: 'dtmf', numDigits: 1, timeout: 15, action: responseUrl, method: 'POST', actionOnEmptyResult: true
+    }).say({ language: 'en-IN' },
+      'RSR Hostel. A leave request is awaiting your approval. Press 1 to approve, or 2 to decline.');
+    voice.say({ language: 'en-IN' }, 'No response was received. The request remains pending.');
+    voice.hangup();
+    try {
+      const call = await twilio(config.accountSid, config.authToken).calls.create({
+        to: parentPhone,
+        from: config.from,
+        twiml: voice.toString(),
+        timeout: 30,
+        statusCallback: statusUrl,
+        statusCallbackEvent: ['completed'],
+        statusCallbackMethod: 'POST'
+      });
+      db.prepare('UPDATE leave_parent_calls SET call_sid=? WHERE id=?').run(call.sid, callId);
+    } catch (e) {
+      db.prepare("UPDATE leave_parent_calls SET status='failed', decided_at=? WHERE id=? AND status='pending_parent'")
+        .run(now(), callId);
+      console.error('Could not start parent leave approval call:', e.message);
+      return res.status(502).json({ error: 'Could not start the parent approval call. Check the Twilio configuration and try again.' });
+    }
+    res.status(202).json({ ok: true, status: 'pending_parent', call_id: callId });
+  });
+  app.get('/api/leave/parent-calls/:id', (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid parent call ID' });
+    const call = db.prepare('SELECT status FROM leave_parent_calls WHERE id=?').get(id);
+    if (!call) return res.status(404).json({ error: 'Parent approval call not found' });
+    res.json({ status: call.status });
+  });
+  app.post('/api/twilio/leave-parent-calls/:id/response', express.urlencoded({ extended: false }), (req, res) => {
+    if (!validTwilioRequest(req)) return res.status(403).send('Invalid Twilio signature');
+    const id = Number(req.params.id);
+    const call = Number.isSafeInteger(id) && id > 0
+      ? db.prepare('SELECT call_sid FROM leave_parent_calls WHERE id=?').get(id) : null;
+    if (!call) return res.status(404).send(voiceResponse('This leave request is no longer available.'));
+    if (call.call_sid && req.body.CallSid !== call.call_sid) return res.status(403).send('Invalid Twilio call');
+    const digits = String(req.body.Digits || '');
+    if (digits === '1') {
+      try {
+        const approved = finalizeParentApprovedCall(id);
+        return res.type('text/xml').send(voiceResponse(approved
+          ? 'Parent approval received. The leave has been approved.'
+          : 'This leave request is no longer pending.'));
+      } catch (e) {
+        db.prepare("UPDATE leave_parent_calls SET status='failed', decided_at=? WHERE id=? AND status='pending_parent'")
+          .run(now(), id);
+        console.error('Could not record parent leave approval:', e.message);
+        return res.type('text/xml').send(voiceResponse('We could not record the approval. Please contact hostel staff.'));
+      }
+    }
+    if (digits === '2') {
+      const result = db.prepare("UPDATE leave_parent_calls SET status='declined', decided_at=? WHERE id=? AND status='pending_parent'")
+        .run(now(), id);
+      if (result.changes) broadcast('leave');
+      return res.type('text/xml').send(voiceResponse(result.changes
+        ? 'Parent declined the leave request. It remains pending for hostel staff.'
+        : 'This leave request is no longer pending.'));
+    }
+    const result = db.prepare("UPDATE leave_parent_calls SET status='no_response', decided_at=? WHERE id=? AND status='pending_parent'")
+      .run(now(), id);
+    if (result.changes) broadcast('leave');
+    return res.type('text/xml').send(voiceResponse('No approval was received. The leave request remains pending.'));
+  });
+  app.post('/api/twilio/leave-parent-calls/:id/status', express.urlencoded({ extended: false }), (req, res) => {
+    if (!validTwilioRequest(req)) return res.status(403).send('Invalid Twilio signature');
+    const id = Number(req.params.id);
+    const call = Number.isSafeInteger(id) && id > 0
+      ? db.prepare('SELECT call_sid FROM leave_parent_calls WHERE id=?').get(id) : null;
+    if (!call) return res.sendStatus(404);
+    if (call.call_sid && req.body.CallSid !== call.call_sid) return res.sendStatus(403);
+    const status = req.body.CallStatus === 'completed' ? 'no_response'
+      : ['no-answer', 'busy'].includes(req.body.CallStatus) ? 'no_answer'
+        : ['failed', 'canceled'].includes(req.body.CallStatus) ? 'failed' : null;
+    if (status) {
+      const result = db.prepare(`UPDATE leave_parent_calls SET status=?, decided_at=?
+        WHERE id=? AND status='pending_parent'`).run(status, now(), id);
+      if (result.changes) broadcast('leave');
+    }
+    res.sendStatus(204);
   });
 
   // ---------- Gate: scan the face, then record Out or In with a reason and a photo ----------

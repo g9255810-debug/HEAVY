@@ -34,6 +34,8 @@ function verifyToken(token) {
 // The AO is the top account: wherever 'warden' is allowed, 'ao' is allowed too.
 const RULES = [
   ['POST', /^\/login$/, 'public'],
+  // Twilio callbacks are public only at the API guard; their handlers validate signatures.
+  ['POST', /^\/twilio\/leave-parent-calls\/\d+\/(?:response|status)$/, 'public'],
   ['GET',  /^\/events$/, 'any'],
   ['POST', /^\/password$/, 'any'],
   ['GET',  /^\/me$/, ['student']],

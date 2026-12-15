@@ -13,7 +13,7 @@
 </div>
 <div class="card gap">
   <h2>Approve a leave with the student's face</h2>
-  <p class="hint">1. Scan the student's face. 2. Check the reason and dates. 3. Approve. The student is removed from the present list automatically.</p>
+  <p class="hint">1. Scan the student's face. 2. Check the reason and dates. 3. Call the parent for approval. Press 1 approves, press 2 declines, and no response leaves the request pending.</p>
   <video id="video" class="vid" playsinline muted style="margin:1rem 0;display:none"></video>
   <p id="status" style="font-weight:500;min-height:1.5rem">Press Scan student face.</p>
   <button class="btn big" id="scan" type="button">Scan student face</button>
@@ -21,7 +21,7 @@
     <b id="who" style="font-size:1.2rem"></b><small id="whoinfo" style="display:block;color:var(--muted)"></small>
     <label>Reason *</label><input type="text" id="reason" placeholder="Home visit, medical, function...">
     <div class="row"><div><label>From</label><input type="date" id="from"></div><div><label>To</label><input type="date" id="to"></div></div>
-    <button class="btn" id="approve" type="button">Approve leave</button>
+    <button class="btn" id="approve" type="button">Call parent for approval</button>
     <button class="btn ghost" id="cancelform" type="button">Cancel</button>
     <div id="msg"></div>
   </div>
@@ -80,18 +80,53 @@ $('scan').onclick=async()=>{
     who={hostel_id:d.match.id,name:d.match.name,descriptor:got.descriptor,request_id:q?q.id:null};
     $('who').textContent=d.match.name;$('whoinfo').textContent=d.match.id+(q?' \u00B7 has a pending request':'');
     $('reason').value=q?q.reason:'';$('from').value=q?q.from_date:todayStr();$('to').value=q?q.to_date:todayStr();
-    $('msg').textContent='';$('form').style.display='block';say('Face matched: '+d.match.name+'. Check the details and approve.');
+    $('msg').textContent='';$('form').style.display='block';say('Face matched: '+d.match.name+'. Check the details and request parent approval.');
   }catch(e){say('Cannot reach the server')}
 };
 $('cancelform').onclick=()=>{$('form').style.display='none';who=null;picked=null;say('Cancelled.')};
+async function waitForParentCall(id){
+  const deadline=Date.now()+65000;
+  while(Date.now()<deadline){
+    await new Promise(resolve=>setTimeout(resolve,2500));
+    const r=await fetch('/api/leave/parent-calls/'+id);
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||'Could not check the parent call status');
+    if(d.status==='pending_parent')continue;
+    $('cancelform').disabled=false;
+    if(d.status==='approved'){
+      $('msg').className='ok';$('msg').textContent='Parent approved. Leave approved and recorded.';
+      who=null;picked=null;load();
+      setTimeout(()=>{$('form').style.display='none';say('Done. You can scan the next student.')},1500);
+      return;
+    }
+    const messages={
+      declined:'Parent declined. The leave was not approved; you can reject the request or retry the call.',
+      no_answer:'Parent did not answer. The leave remains pending; you can retry the call.',
+      no_response:'No keypad response was received. The leave remains pending; you can retry the call.',
+      failed:'The parent call failed. The leave remains pending; check the phone number and call configuration.',
+      stale:'This leave request is no longer pending.'
+    };
+    $('msg').className='bad';$('msg').textContent=messages[d.status]||'Parent call ended with status: '+d.status;
+    $('approve').disabled=d.status==='stale';
+    return;
+  }
+  $('msg').className='bad';$('msg').textContent='Still waiting for the parent. The leave remains pending.';
+  $('approve').disabled=false;$('cancelform').disabled=false;
+}
 $('approve').onclick=async()=>{
   if(!who)return;
-  $('approve').disabled=true;
-  const r=await fetch('/api/leave/approve',{method:'POST',headers:H,body:JSON.stringify({hostel_id:who.hostel_id,from_date:$('from').value,to_date:$('to').value,reason:$('reason').value,descriptor:who.descriptor,request_id:who.request_id})});
-  const d=await r.json().catch(()=>({}));
-  $('approve').disabled=false;
-  $('msg').className=r.ok?'ok':'bad';$('msg').textContent=r.ok?'Leave approved \u2714 and removed from the present list':(d.error||'Could not approve');
-  if(r.ok){who=null;picked=null;setTimeout(()=>{$('form').style.display='none';say('Done. You can scan the next student.')},1500);load()}
+  $('approve').disabled=true;$('cancelform').disabled=true;
+  $('msg').className='';$('msg').textContent='Starting parent approval call...';
+  try{
+    const r=await fetch('/api/leave/approve',{method:'POST',headers:H,body:JSON.stringify({hostel_id:who.hostel_id,from_date:$('from').value,to_date:$('to').value,reason:$('reason').value,descriptor:who.descriptor,request_id:who.request_id})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||'Could not start parent call');
+    $('msg').textContent='Calling the parent. Waiting for keypad approval...';
+    await waitForParentCall(d.call_id);
+  }catch(e){
+    $('msg').className='bad';$('msg').textContent=e.message||'Could not start parent call';
+    $('approve').disabled=false;$('cancelform').disabled=false;
+  }
 };
 load();
 live(m=>{if(m.type==='leave')load()});
