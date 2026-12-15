@@ -178,6 +178,8 @@ module.exports = function (app, db, broadcast) {
     const { hostel_id, direction, reason, photo, method } = req.body;
     if (!['Out', 'In'].includes(direction)) return res.status(400).json({ error: 'Invalid direction' });
     if (!db.prepare('SELECT 1 FROM hostel WHERE hostel_id=?').get(hostel_id)) return res.status(404).json({ error: 'Student not found' });
+    if (direction === 'Out' && !leaveOn(hostel_id, today()))
+      return res.status(403).json({ error: 'You are not eligible to leave. Please get leave approval.' });
     if (direction === 'Out' && !String(reason || '').trim()) return res.status(400).json({ error: 'Choose a reason for going out' });
     if (photo && (typeof photo !== 'string' || !photo.startsWith('data:image/jpeg;base64,') || photo.length > 90000))
       return res.status(400).json({ error: 'Photo is too large' });

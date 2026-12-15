@@ -100,19 +100,22 @@ $('scan').onclick=async()=>{
     const d=await r.json().catch(()=>({}));
     if(!r.ok){say(d.error||'Server problem ('+r.status+')');return}
     if(!d.ok){say((d.message||'Not recognised')+(d.closest?' (closest: '+d.closest.name+', distance '+d.closest.distance+')':'')+'. Use manual entry below.');return}
-    pending={hostel_id:d.student.hostel_id,photo:got.photo};
+    pending={hostel_id:d.student.hostel_id,photo:got.photo,approvedLeave:!!d.leave};
     $('rphoto').src=got.photo;$('rname').textContent=d.student.name;
     $('rinfo').textContent=d.student.hostel_id+' \u00B7 Room '+d.student.room;
     $('rchip').className='chip '+(d.last_dir==='Out'?'red':'green');$('rchip').textContent=d.last_dir==='Out'?'Currently outside':'Currently inside';
     let opts=REASONS.map(x=>'<option>'+esc(x)+'</option>').join('');
     if(d.leave)opts='<option>'+esc('Approved leave: '+d.leave.reason)+'</option>'+opts;
     $('reason').innerHTML=opts;
-    $('bout').style.opacity=d.suggest==='Out'?'1':'.45';$('bin').style.opacity=d.suggest==='In'?'1':'.45';
-    $('res').style.display='block';say('Found '+d.student.name+'. Confirm Out or In below.');
+    $('bout').disabled=!d.leave;
+    $('bout').style.opacity=d.leave&&d.suggest==='Out'?'1':'.45';$('bin').style.opacity=d.suggest==='In'?'1':'.45';
+    $('res').style.display='block';
+    say(d.leave?'Found '+d.student.name+'. Confirm Out or In below.':'You are not eligible to leave. Please get leave approval.');
   }catch(e){say('Cannot reach the server')}
 };
 async function confirmGate(direction){
   if(!pending)return;
+  if(direction==='Out'&&!pending.approvedLeave){say('You are not eligible to leave. Please get leave approval.');return}
   const ok=await record({hostel_id:pending.hostel_id,direction,reason:direction==='Out'?$('reason').value:'',photo:pending.photo,method:'face'});
   if(ok){say('Recorded '+direction.toUpperCase()+' for '+$('rname').textContent+' \u2714');$('res').style.display='none';pending=null;load()}
 }
