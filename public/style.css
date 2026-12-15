@@ -22,25 +22,25 @@
 html{font-size:16px;-webkit-font-smoothing:antialiased}
 body{min-height:100vh;background:linear-gradient(180deg,#DBE8D8 0%,#B8D8CD 25%,#A0CEC2 50%,#83C1B9 75%,#62B2A8 100%);background-attachment:fixed;color:var(--ink);font-family:'Onest',sans-serif;overflow-x:hidden}
 body.app{
-  --obsidian:#000;
-  --onyx:#0b0b0b;
+  --obsidian:#050505;
+  --onyx:#101010;
   --platinum:#f5f5f5;
-  --silver:#a3a3a3;
-  --champagne:#8d8d8d;
-  --bronze:#303030;
-  --soft-green:#d0d0d0;
+  --silver:#cbd1d1;
+  --champagne:#f13a00;
+  --bronze:#383838;
+  --soft-green:#cbd1d1;
   --ink:#f5f5f5;
   --muted:var(--silver);
   --line:var(--bronze);
-  --surface:#080808;
+  --surface:#101010;
   --accent:var(--champagne);
   --accent2:var(--soft-green);
-  --espresso:#000;
+  --espresso:#050505;
   --mocha:var(--onyx);
   --taupe:var(--champagne);
   --greige:var(--silver);
   --cream:#fff;
-  background:#000;
+  background:#050505;
   color:#f5f5f5;
 }
 a{color:inherit;text-decoration:none}
@@ -215,33 +215,34 @@ input[readonly]{cursor:not-allowed}
   .resbox{padding:1.25rem}
 }
 
-body.app ::selection{background:#444;color:#fff}
-body.app :focus-visible{outline-color:#ddd}
-body.app nav a:hover,body.app nav a.on{background:#242424;color:#fff;border-color:#555}
-body.app #loader{background:#000;color:#f5f5f5}
-body.app .card,body.app .stats{border-color:#303030;box-shadow:0 8px 24px rgba(0,0,0,.24)}
+body.app ::selection{background:#f13a00;color:#050505}
+body.app :focus-visible{outline-color:#f13a00}
+body.app nav a:hover,body.app nav a.on{background:#f13a00;color:#050505;border-color:#f13a00}
+body.app #loader{background:#050505;color:#f5f5f5}
+body.app #fill{background:#f13a00}
+body.app .card,body.app .stats{border-color:#383838;box-shadow:0 8px 24px rgba(0,0,0,.24)}
 body.app input[type=text],body.app input[type=number],body.app input[type=date],body.app input[type=search],
 body.app input[type=password],body.app select,body.app textarea,
 body.app input:focus,body.app select:focus,body.app textarea:focus{background:#0b0b0b;color:#f5f5f5}
 body.app .opts label,body.app .tag,body.app .bill,body.app .st,body.app .facebox{background:#0b0b0b;color:#f5f5f5}
 body.app .hero{padding:6.5rem 0 1.5rem;border:0;border-radius:0;background:#000}
 body.app .hero .shell{width:calc(100% - 3rem);max-width:88rem;padding:0;background:transparent;color:#f5f5f5;border:0}
-body.app .hero .eyebrow{color:#aaa}
-body.app .hero .eyebrow i{background:#aaa}
+body.app .hero .eyebrow{color:#cbd1d1}
+body.app .hero .eyebrow i{background:#cbd1d1}
 body.app .hero h1{color:#f5f5f5}
-body.app .hero h1 em{color:#ddd}
-body.app .hero .college,body.app .hero .quote{color:#aaa}
-body.app .btn{background:#292929;color:#fff;border-color:#4a4a4a}
-body.app .btn:hover{background:#383838;color:#fff;border-color:#666}
+body.app .hero h1 em{color:#f13a00}
+body.app .hero .college,body.app .hero .quote{color:#cbd1d1}
+body.app .btn{background:#f13a00;color:#050505;border-color:#f13a00}
+body.app .btn:hover{background:#d93409;color:#050505;border-color:#d93409}
 body.app .btn.ghost{background:#080808;color:#f5f5f5;border-color:#444}
 body.app .btn.ghost:hover{background:#171717;color:#fff;border-color:#666}
-body.app nav a.on:focus-visible,body.app .tabs button.on:focus-visible,body.app .st.on:focus-visible,body.app .btn:focus-visible{outline-color:#fff}
+body.app nav a.on:focus-visible,body.app .tabs button.on:focus-visible,body.app .st.on:focus-visible,body.app .btn:focus-visible{outline-color:#f5f5f5}
 body.app tbody tr:hover{background:#202020;color:#fff}
 body.app .pill{background:#292929;color:#fff;border-color:#4a4a4a}
 body.app .pill.del{background:#101010;color:#ccc;border-color:#444}
 body.app .st.Present.on,body.app .st.Absent.on,body.app .st.Leave.on,
-body.app .chip.red,body.app .chip.green,body.app .chip.amber,
-body.app .tabs button.on{background:#292929;color:#fff;border-color:#4a4a4a}
+body.app .chip.red,body.app .chip.green,body.app .chip.amber{background:#292929;color:#fff;border-color:#4a4a4a}
+body.app .tabs button.on{background:#f13a00;color:#050505;border-color:#f13a00}
 body.app footer{background:#000;border-color:#303030;color:#aaa}
 body.app footer b{color:#f5f5f5}
 
