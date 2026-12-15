@@ -87,6 +87,7 @@ document.querySelectorAll('.brand-mark').forEach(e => e.innerHTML = COLLEGE_LOGO
 const reveal = () => document.body.classList.add('go');
 
 const SHOWCASE_MARKUP = '<section class="hero"><div class="shell"><div class="leader-showcase" aria-label="Leaders and wisdom showcase">' +
+  '<div class="leader-intro-portraits" aria-hidden="true"></div>' +
   '<div class="leader-visual"><div class="leader-photo-frame has-fallback"><div class="leader-photo-fallback" aria-hidden="true"><span></span></div>' +
   '<img class="leader-photo is-active" alt="" decoding="async" referrerpolicy="no-referrer">' +
   '<img class="leader-photo" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer"></div>' +
@@ -113,6 +114,7 @@ function commonsFilePage(imageUrl) {
 function initLeaderShowcase(showcase) {
   const layers = Array.from(showcase.querySelectorAll('.leader-photo'));
   const frame = showcase.querySelector('.leader-photo-frame');
+  const introPortraits = showcase.querySelector('.leader-intro-portraits');
   const copy = showcase.querySelector('.leader-copy');
   const quote = showcase.querySelector('.leader-quote');
   const name = showcase.querySelector('.leader-name');
@@ -120,8 +122,21 @@ function initLeaderShowcase(showcase) {
   const source = showcase.querySelector('.leader-source');
   const photoCredit = showcase.querySelector('.leader-photo-credit');
   const count = showcase.querySelector('.leader-count');
+  const slideCount = LEADERS.length + 1;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const fallbackPortrait = createFallbackPortrait();
+  LEADERS.forEach(person => {
+    const portrait = document.createElement('img');
+    portrait.src = person.image;
+    portrait.alt = person.name + ' portrait';
+    portrait.decoding = 'async';
+    portrait.referrerPolicy = 'no-referrer';
+    portrait.onerror = () => {
+      portrait.onerror = null;
+      portrait.src = fallbackPortrait;
+    };
+    introPortraits.appendChild(portrait);
+  });
   let current = 0, activeLayer = 0, timer = null, photoCleanupTimer = null, transition = 0;
   let hovered = false, focused = false;
   const transitions = ['slide', 'fade', 'zoom'];
@@ -170,18 +185,29 @@ function initLeaderShowcase(showcase) {
   }
 
   function show(index, motion) {
-    current = (index + LEADERS.length) % LEADERS.length;
-    const person = LEADERS[current];
-    quote.textContent = '\u201C' + person.quote + '\u201D';
-    name.textContent = person.name;
-    role.textContent = person.role;
-    source.textContent = person.source;
-    source.href = person.sourceUrl;
-    photoCredit.href = commonsFilePage(person.image);
-    count.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(LEADERS.length).padStart(2, '0');
+    current = (index + slideCount) % slideCount;
+    const isIntro = current === 0;
+    const person = isIntro ? null : LEADERS[current - 1];
+    showcase.classList.toggle('is-intro', isIntro);
+    introPortraits.setAttribute('aria-hidden', String(!isIntro));
+    if (person) {
+      quote.textContent = '\u201C' + person.quote + '\u201D';
+      name.textContent = person.name;
+      role.textContent = person.role;
+      source.textContent = person.source;
+      source.href = person.sourceUrl;
+      photoCredit.href = commonsFilePage(person.image);
+    } else {
+      quote.textContent = '';
+      name.textContent = '';
+      role.textContent = '';
+      source.textContent = '';
+      source.removeAttribute('href');
+    }
+    count.textContent = String(current + 1).padStart(2, '0') + ' / ' + String(slideCount).padStart(2, '0');
     const motionName = transitions[transition++ % transitions.length];
     animateCopy(motion || motionName);
-    if (motion !== 'initial') showPhoto(person, motion || motionName);
+    if (person && motion !== 'initial') showPhoto(person, motion || motionName);
   }
 
   function refreshTimer() {
