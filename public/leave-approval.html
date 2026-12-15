@@ -13,7 +13,7 @@
 </div>
 <div class="card gap">
   <h2>Approve a leave with the student's face</h2>
-  <p class="hint">1. Scan the student's face. 2. Check the reason and dates. 3. Call the parent for approval. Press 1 approves, press 2 declines, and no response leaves the request pending.</p>
+  <p class="hint">1. Scan the student's face. 2. Enter or confirm the reason and dates. The parent call starts automatically when the details are valid. For a pre-filled request, edit a field and leave it to start the call. Press 1 approves, press 2 declines, and no response leaves the request pending.</p>
   <video id="video" class="vid" playsinline muted style="margin:1rem 0;display:none"></video>
   <p id="status" style="font-weight:500;min-height:1.5rem">Press Scan student face.</p>
   <button class="btn big" id="scan" type="button">Scan student face</button>
@@ -21,7 +21,6 @@
     <b id="who" style="font-size:1.2rem"></b><small id="whoinfo" style="display:block;color:var(--muted)"></small>
     <label>Reason *</label><input type="text" id="reason" placeholder="Home visit, medical, function...">
     <div class="row"><div><label>From</label><input type="date" id="from"></div><div><label>To</label><input type="date" id="to"></div></div>
-    <button class="btn" id="approve" type="button">Call parent for approval</button>
     <button class="btn ghost" id="cancelform" type="button">Cancel</button>
     <div id="msg"></div>
   </div>
@@ -37,7 +36,7 @@ const $=id=>document.getElementById(id);
 const H={'Content-Type':'application/json'};
 const todayStr=()=>new Date().toLocaleDateString('en-CA');
 const say=t=>$('status').textContent=t;
-let reqs=[],picked=null,who=null,scanning=false,cancel=false;
+let reqs=[],picked=null,who=null,scanning=false,cancel=false,callAttempted=false,callPending=false;
 
 async function load(){
   const r=await fetch('/api/leave-requests');if(!r.ok)return;
@@ -78,12 +77,14 @@ $('scan').onclick=async()=>{
     if(picked&&picked.hostel_id!==d.match.id){say('This face is '+d.match.name+', but you selected '+picked.name+'. Scan the right student.');return}
     const q=picked||reqs.find(x=>x.hostel_id===d.match.id)||null;
     who={hostel_id:d.match.id,name:d.match.name,descriptor:got.descriptor,request_id:q?q.id:null};
+    callAttempted=false;callPending=false;
     $('who').textContent=d.match.name;$('whoinfo').textContent=d.match.id+(q?' \u00B7 has a pending request':'');
     $('reason').value=q?q.reason:'';$('from').value=q?q.from_date:todayStr();$('to').value=q?q.to_date:todayStr();
-    $('msg').textContent='';$('form').style.display='block';say('Face matched: '+d.match.name+'. Check the details and request parent approval.');
+    $('msg').textContent='';$('form').style.display='block';
+    say(q?'Face matched: '+d.match.name+'. Edit a field and leave it to start the parent call.':'Face matched: '+d.match.name+'. Enter the reason; the parent call starts automatically when the details are complete.');
   }catch(e){say('Cannot reach the server')}
 };
-$('cancelform').onclick=()=>{$('form').style.display='none';who=null;picked=null;say('Cancelled.')};
+$('cancelform').onclick=()=>{$('form').style.display='none';who=null;picked=null;callPending=false;$('scan').disabled=false;say('Cancelled.')};
 async function waitForParentCall(id){
   const deadline=Date.now()+65000;
   while(Date.now()<deadline){
@@ -92,7 +93,7 @@ async function waitForParentCall(id){
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.error||'Could not check the parent call status');
     if(d.status==='pending_parent')continue;
-    $('cancelform').disabled=false;
+    callPending=false;$('scan').disabled=false;$('cancelform').disabled=false;
     if(d.status==='approved'){
       $('msg').className='ok';$('msg').textContent='Parent approved. Leave approved and recorded.';
       who=null;picked=null;load();
@@ -100,22 +101,27 @@ async function waitForParentCall(id){
       return;
     }
     const messages={
-      declined:'Parent declined. The leave was not approved; you can reject the request or retry the call.',
-      no_answer:'Parent did not answer. The leave remains pending; you can retry the call.',
-      no_response:'No keypad response was received. The leave remains pending; you can retry the call.',
-      failed:'The parent call failed. The leave remains pending; check the phone number and call configuration.',
+      declined:'Parent declined. The leave was not approved; reject the request or cancel and rescan if another call is needed.',
+      no_answer:'Parent did not answer. The leave remains pending; cancel and rescan if another call is needed.',
+      no_response:'No keypad response was received. The leave remains pending; cancel and rescan if another call is needed.',
+      failed:'The parent call failed. The leave remains pending; check the phone number and call configuration before trying again.',
       stale:'This leave request is no longer pending.'
     };
     $('msg').className='bad';$('msg').textContent=messages[d.status]||'Parent call ended with status: '+d.status;
-    $('approve').disabled=d.status==='stale';
     return;
   }
-  $('msg').className='bad';$('msg').textContent='Still waiting for the parent. The leave remains pending.';
-  $('approve').disabled=false;$('cancelform').disabled=false;
+  callPending=false;$('scan').disabled=false;$('cancelform').disabled=false;
+  $('msg').className='bad';$('msg').textContent='Still waiting for the parent. The leave remains pending; check the call status before trying again.';
 }
-$('approve').onclick=async()=>{
-  if(!who)return;
-  $('approve').disabled=true;$('cancelform').disabled=true;
+function hasValidLeaveDetails(){
+  const reason=$('reason').value.trim(),from=$('from').value,to=$('to').value;
+  return !!who&&reason.length>=3&&/^\d{4}-\d{2}-\d{2}$/.test(from)&&/^\d{4}-\d{2}-\d{2}$/.test(to)
+    &&!Number.isNaN(Date.parse(from+'T00:00:00'))&&!Number.isNaN(Date.parse(to+'T00:00:00'))&&to>=from;
+}
+async function startParentCall(){
+  if(callAttempted||callPending||!hasValidLeaveDetails())return;
+  callAttempted=true;callPending=true;
+  $('scan').disabled=true;$('cancelform').disabled=true;
   $('msg').className='';$('msg').textContent='Starting parent approval call...';
   try{
     const r=await fetch('/api/leave/approve',{method:'POST',headers:H,body:JSON.stringify({hostel_id:who.hostel_id,from_date:$('from').value,to_date:$('to').value,reason:$('reason').value,descriptor:who.descriptor,request_id:who.request_id})});
@@ -125,9 +131,14 @@ $('approve').onclick=async()=>{
     await waitForParentCall(d.call_id);
   }catch(e){
     $('msg').className='bad';$('msg').textContent=e.message||'Could not start parent call';
-    $('approve').disabled=false;$('cancelform').disabled=false;
+    callPending=false;$('scan').disabled=false;$('cancelform').disabled=false;
   }
-};
+}
+['reason','from','to'].forEach(id=>$(id).addEventListener('change',()=>{
+  if(!who||callAttempted||callPending)return;
+  if(hasValidLeaveDetails())startParentCall();
+  else{$('msg').className='bad';$('msg').textContent='Enter a reason of at least 3 characters and valid From/To dates with To on or after From.'}
+}));
 load();
 live(m=>{if(m.type==='leave')load()});
 </script>
