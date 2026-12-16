@@ -47,8 +47,15 @@
       </div>
       <div class="row">
         <div><label>Parent name</label><input type="text" id="s_pname"></div>
-        <div><label>Parent phone *</label><input type="text" id="s_pphone" inputmode="numeric" placeholder="10 digits"></div>
+        <div><label>Parent phone *</label><input type="tel" id="s_pphone" inputmode="tel" autocomplete="tel" placeholder="10 digits or +country code" required></div>
       </div>
+      <label><input type="checkbox" id="s_pconsent"> Parent agrees to receive a one-time verification SMS</label>
+      <div class="row">
+        <div><button class="btn ghost" type="button" id="s_psend">Send verification code</button></div>
+        <div><label for="s_pcode">SMS verification code</label><input type="text" id="s_pcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Enter code" disabled></div>
+        <div><button class="btn ghost" type="button" id="s_pverify" disabled>Verify number</button></div>
+      </div>
+      <div id="s_pmsg" aria-live="polite"></div>
       <label>Address</label><textarea id="s_addr" rows="2"></textarea>
       <div class="face-slot" id="slot-s"></div>
       <button class="btn" type="submit" id="sbtn">Save student</button>
@@ -88,7 +95,7 @@
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $=id=>document.getElementById(id);
 const H={'Content-Type':'application/json'};
-let face=null,camBusy=false,tab='s';
+let face=null,camBusy=false,tab='s',parentVerifiedPhone='',sentParentPhone='',sentParentInput='';
 
 // ---- tabs ----
 if(localStorage.getItem('role')==='ao')$('tab-t').style.display='inline-block';
@@ -162,9 +169,44 @@ async function postJson(url,body){
   return {ok:r.ok,status:r.status,data};
 }
 
+function clearParentVerification(message){
+  parentVerifiedPhone='';sentParentPhone='';sentParentInput='';
+  $('s_pcode').value='';$('s_pcode').disabled=true;$('s_pverify').disabled=true;
+  say('s_pmsg',message||'');
+}
+$('s_pphone').addEventListener('input',()=>{
+  if(sentParentInput&&$('s_pphone').value.trim()!==sentParentInput)clearParentVerification('Phone changed. Request and verify a new code.');
+});
+$('s_pconsent').addEventListener('change',()=>{
+  if(!$('s_pconsent').checked)clearParentVerification('Parent consent is required to send a verification code.');
+});
+$('s_psend').onclick=async()=>{
+  if(!$('s_pconsent').checked){say('s_pmsg','Confirm that the parent agreed to receive the SMS.','bad');return}
+  clearParentVerification('Sending verification code...');
+  $('s_psend').disabled=true;
+  const res=await postJson('/api/register/parent-phone/send',{parent_phone:$('s_pphone').value,consent:true});
+  $('s_psend').disabled=false;
+  if(!res.ok){say('s_pmsg',res.data.error||'Could not send the verification code.','bad');return}
+  clearParentVerification('');
+  sentParentPhone=res.data.phone;sentParentInput=$('s_pphone').value.trim();
+  $('s_pcode').disabled=false;$('s_pverify').disabled=false;
+  say('s_pmsg','Code sent to '+res.data.phone+'. Ask the parent to enter it here.','ok');
+};
+$('s_pverify').onclick=async()=>{
+  if(!sentParentPhone||$('s_pphone').value.trim()!==sentParentInput){say('s_pmsg','Send a new code to the current parent phone number.','bad');return}
+  $('s_pverify').disabled=true;say('s_pmsg','Checking code...');
+  const res=await postJson('/api/register/parent-phone/check',{parent_phone:$('s_pphone').value,code:$('s_pcode').value});
+  if(!res.ok){$('s_pverify').disabled=false;say('s_pmsg',res.data.error||'Could not verify the code.','bad');return}
+  parentVerifiedPhone=res.data.phone;
+  say('s_pmsg',res.data.message,'ok');
+};
+
 // ---- save student ----
 $('sf').onsubmit=async e=>{
   e.preventDefault();
+  if(!parentVerifiedPhone||!sentParentPhone||parentVerifiedPhone!==sentParentPhone||$('s_pphone').value.trim()!==sentParentInput){
+    say('s_pmsg','Verify the current parent phone number before registering the student.','bad');return
+  }
   if(!face&&!confirm('No face captured. Save without a face? You can enroll it later on the Enroll page.'))return;
   const g=document.querySelector('[name=s_gender]:checked');
   const body={hostel_id:$('s_id').value,student_name:$('s_name').value,room_number:$('s_room').value,room_type:$('s_type').value,
@@ -178,7 +220,7 @@ $('sf').onsubmit=async e=>{
   say('smsg','Saved \u2714','ok');
   try{
     showResult('Student registered',res.data,'<div><small>Monthly fee</small><b>\u20B9'+Number(res.data.fee).toLocaleString('en-IN')+'</b></div>');
-    $('sf').reset();resetFace();preview();
+    $('sf').reset();resetFace();clearParentVerification('');preview();
   }catch(err){say('smsg','Saved, but the page had a display problem: '+err.message,'bad')}
 };
 
